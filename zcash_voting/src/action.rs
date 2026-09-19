@@ -160,7 +160,14 @@ pub(crate) fn derive_governance_output_cmx(
         })?;
     let note_version = VotingShieldedProtocol::for_branch_id(branch_id)?.note_version();
     let output_note =
-        orchard::Note::from_parts(hotkey_address, NoteValue::ZERO, rho, rseed, note_version)
+        orchard::Note::from_parts(
+            hotkey_address,
+            NoteValue::ZERO,
+            orchard::note::AssetBase::zatoshi(),
+            rho,
+            rseed,
+            note_version,
+        )
             .into_option()
             .ok_or_else(|| VotingError::Internal {
                 message: "failed to reconstruct stored governance output note".to_string(),
@@ -225,7 +232,14 @@ fn make_note(
     version: NoteVersion,
 ) -> Result<(orchard::Note, [u8; 32]), VotingError> {
     let (rseed, rseed_bytes) = random_rseed(rng, &rho);
-    let note = orchard::Note::from_parts(addr, value, rho, rseed, version);
+    let note = orchard::Note::from_parts(
+        addr,
+        value,
+        orchard::note::AssetBase::zatoshi(),
+        rho,
+        rseed,
+        version,
+    );
     if !bool::from(note.is_some()) {
         return Err(VotingError::Internal {
             message: "failed to construct note".to_string(),
@@ -715,6 +729,7 @@ pub(crate) fn build_governance_pczt(
             sapling: None,
             orchard: orchard_bundle,
             ironwood: ironwood_bundle,
+            issuance_builder: None,
         };
         let pczt = pczt::roles::creator::Creator::build_from_parts(parts).ok_or_else(|| {
             VotingError::Internal {
@@ -724,7 +739,7 @@ pub(crate) fn build_governance_pczt(
         })?;
 
         // Run IO Finalizer so the Signer (Keystone) can compute the sighash.
-        let pczt = pczt::roles::io_finalizer::IoFinalizer::new(pczt)
+        let (pczt, _) = pczt::roles::io_finalizer::IoFinalizer::new(pczt)
             .finalize_io()
             .map_err(|e| VotingError::Internal {
                 message: format!("IoFinalizer::finalize_io failed: {:?}", e),

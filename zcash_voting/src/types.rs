@@ -362,6 +362,8 @@ impl Parameters for Network {
                 NetworkUpgrade::Nu6_3 => {
                     Some(BlockHeight::from_u32(REGTEST_NU6_3_ACTIVATION_HEIGHT))
                 }
+                // ZSA-only upgrade; voting has no activation height for it.
+                NetworkUpgrade::Nu7 => None,
             },
         }
     }

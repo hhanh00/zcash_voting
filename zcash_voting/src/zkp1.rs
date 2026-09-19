@@ -222,7 +222,12 @@ fn reconstruct_note(
     let mut matched_note = None;
     for version in supported_note_versions() {
         let Some(candidate) = Option::<orchard::Note>::from(orchard::Note::from_parts(
-            address, note_value, rho, rseed, *version,
+            address,
+            note_value,
+            orchard::note::AssetBase::zatoshi(),
+            rho,
+            rseed,
+            *version,
         )) else {
             continue;
         };
