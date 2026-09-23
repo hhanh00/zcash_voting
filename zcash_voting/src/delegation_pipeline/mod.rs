@@ -38,7 +38,7 @@ use crate::{
 
 pub use bundle_setup::VotingEligibilityReport;
 pub use bundle_source::{
-    DelegationBundleSource, DelegationBundleSourceRequest, WalletDelegationBundleSource,
+    DelegationAccountIdentity, DelegationNote, DelegationNoteSource, WalletNoteSource,
 };
 pub use executor_driver::DelegationDriver;
 pub use proving_thread::start_proving_cache_warmup;
@@ -50,21 +50,24 @@ pub use wallet_access::{SqliteWalletDbOpener, WalletDbOpener};
 /// The wallet-data source is captured at construction. It supplies only the
 /// host wallet material; the pipeline keeps the voting database handle scoped
 /// to the wallet selected here.
-pub struct DelegationPipeline<S: DelegationBundleSource> {
+pub struct DelegationPipeline<S: DelegationNoteSource> {
     wallet_id: String,
     voting_db: Arc<VotingDb>,
-    bundle_source: S,
+    source: S,
     lwd: DelegationLwdInputs,
     session_json: Option<String>,
-    account_uuid: String,
+    identity: DelegationAccountIdentity,
     hotkey: Option<VotingHotkey>,
     bundle_policy: BundlePolicy,
     ledger_output_review: bool,
 }
 
-impl<S: DelegationBundleSource> DelegationPipeline<S> {
+impl<S: DelegationNoteSource> DelegationPipeline<S> {
     /// Binds the pipeline. `hotkey` may be `None` for stages that need no
     /// hotkey (bundle setup and eligibility); preparing a bundle requires it.
+    ///
+    /// The host supplies primitive account identity material; the crate builds
+    /// the delegation keys internally and never returns them.
     ///
     /// # Errors
     ///
@@ -72,9 +75,9 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
     /// or the hotkey network does not match the lightwalletd inputs.
     pub fn new(
         voting_db: Arc<VotingDb>,
-        bundle_source: S,
+        source: S,
         lwd: DelegationLwdInputs,
-        account_uuid: &str,
+        identity: DelegationAccountIdentity,
         hotkey: Option<VotingHotkey>,
         bundle_policy: BundlePolicy,
         session_json: Option<&str>,
@@ -88,21 +91,16 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
                 });
             }
         }
-        if account_uuid.trim().is_empty() {
-            return Err(VotingError::InvalidInput {
-                message: "account_uuid must not be empty".to_string(),
-            });
-        }
         bundle_setup::decode_anchor_tree_state(&lwd.anchor_tree_state_bytes)?;
         let wallet_id = voting_db.wallet_id();
         let voting_db = Arc::new(voting_db.scoped(&wallet_id)?);
         Ok(Self {
             wallet_id,
             voting_db,
-            bundle_source,
+            source,
             lwd,
             session_json: session_json.map(str::to_string),
-            account_uuid: account_uuid.to_string(),
+            identity,
             hotkey,
             bundle_policy,
             ledger_output_review: false,

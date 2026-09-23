@@ -3,19 +3,23 @@
 
 use crate::{
     delegate::{
-        DelegationProgress, DelegationProofStatus, KeystoneSigningRequest,
-        PreparedDelegationBundle, PreparedDelegationReport, SignedDelegationBundle,
+        DelegationKeys, DelegationProgress, DelegationProofStatus, KeystoneSigningRequest,
+        PrepareDelegationBundleWithInputsParams, PreparedDelegationBundle, PreparedDelegationReport,
+        SignedDelegationBundle,
     },
     pir::{PirFleet, PirProofSource},
-    types::{DelegationProgressReporter, DelegationSetupField, NoopProgressReporter, VotingError},
+    types::{
+        DelegationProgressReporter, DelegationSetupField, NoopProgressReporter, NoteInfo,
+        VotingError, WitnessData,
+    },
 };
 
 use super::{
-    proving_thread::start_proving_cache_warmup, DelegationBundleSource,
-    DelegationBundleSourceRequest, DelegationPipeline, DelegationSigner,
+    proving_thread::start_proving_cache_warmup, DelegationNoteSource, DelegationPipeline,
+    DelegationSigner,
 };
 
-impl<S: DelegationBundleSource> DelegationPipeline<S> {
+impl<S: DelegationNoteSource> DelegationPipeline<S> {
     /// Prepares one bundle: round metadata, wallet snapshot, and witnesses.
     pub fn prepare(&self, bundle_index: u32) -> Result<PreparedDelegationBundle, VotingError> {
         self.observe_prepare(bundle_index, &crate::ObservationScope::disabled())
@@ -71,13 +75,25 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
         observations: &crate::ObservationScope,
     ) -> Result<PreparedDelegationBundle, VotingError> {
         let hotkey = self.hotkey()?;
-        let mut prepared = self.bundle_source.prepare(
+        let notes = self.source.notes_and_witnesses(self.snapshot_height())?;
+        let round_note_infos: Vec<NoteInfo> =
+            notes.iter().map(|note| note.info.clone()).collect();
+        let witnesses: Vec<WitnessData> = notes.into_iter().map(|note| note.witness).collect();
+        let delegation_keys = DelegationKeys::with_voting_hotkey(
+            self.identity.fvk_bytes.clone(),
+            hotkey,
+            self.identity.seed_fingerprint,
+            self.identity.account_index,
+            self.lwd.resolved_round_name.clone(),
+        )?;
+        let mut prepared = crate::delegate::observe_prepare_delegation_bundle_with_inputs(
             self.scoped_voting_db()?,
-            DelegationBundleSourceRequest {
-                lwd: &self.lwd,
+            PrepareDelegationBundleWithInputsParams {
+                lwd: self.lwd.clone(),
                 session_json: self.session_json.as_deref(),
-                account_uuid: &self.account_uuid,
-                voting_hotkey: hotkey,
+                round_note_infos,
+                delegation_keys,
+                witnesses,
                 bundle_index,
                 bundle_policy: self.bundle_policy,
             },
@@ -256,12 +272,7 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
     ) -> Result<PreparedDelegationReport, VotingError> {
         let prepared = self.execute_prepare(bundle_index, observations)?;
         pir.with_failover(|session| {
-            self.bundle_source.precompute(
-                self.scoped_voting_db()?,
-                &prepared,
-                session,
-                observations,
-            )
+            prepared.observe_precompute_persisted(self.scoped_voting_db()?, session, observations)
         })
     }
 
@@ -359,12 +370,7 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
         start_proving_cache_warmup();
         pir.with_failover(|session| {
             let source: &dyn PirProofSource = session;
-            self.bundle_source.precompute(
-                self.scoped_voting_db()?,
-                prepared,
-                source,
-                observations,
-            )?;
+            prepared.observe_precompute_persisted(self.scoped_voting_db()?, source, observations)?;
             prepared
                 .observe_ensure_proof(self.scoped_voting_db()?, source, progress, observations)
                 .map(|completion| completion.status)

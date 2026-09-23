@@ -1,7 +1,25 @@
 use super::*;
 use crate::delegation_pipeline::{
-    DelegationPipeline, SqliteWalletDbOpener, WalletDelegationBundleSource,
+    DelegationAccountIdentity, DelegationNote, DelegationNoteSource, DelegationPipeline,
 };
+
+/// A test-local source returning the fixture's notes with dummy witnesses.
+///
+/// This test only exercises diagnostics and proof reuse, never the real witness
+/// pipeline, so it avoids a wallet and a real snapshot tree. `WalletNoteSource`
+/// and historical witness generation are covered by `delegation_pipeline::tests`.
+struct FixtureNoteSource {
+    notes: Vec<DelegationNote>,
+}
+
+impl DelegationNoteSource for FixtureNoteSource {
+    fn notes_and_witnesses(
+        &self,
+        _snapshot_height: u64,
+    ) -> Result<Vec<DelegationNote>, crate::VotingError> {
+        Ok(self.notes.clone())
+    }
+}
 use std::sync::Arc;
 
 struct NoPirTransport;
@@ -39,36 +57,19 @@ fn pipeline_cached_proof_reports_reused_at_both_boundaries() {
         )
         .unwrap();
     }
-    // Keep this connection alive while the pipeline opens independent read handles.
-    let path = "file:observed-pipeline-cache?mode=memory&cache=shared";
-    let mut conn = Connection::open(path).unwrap();
-    let (account, fvk) = setup_test_account_for_network(&mut conn, Network::Regtest);
-    let account_ref = account_internal_id(&conn, &account);
-    let height = REGTEST_NU6_3_SNAPSHOT_HEIGHT as u32;
-    for (tag, mined_height, multiple, position) in [
-        (1, height - 2, 1, 7),
-        (2, height - 2, 2, 3),
-        (3, height + 4, 3, 11),
-    ] {
-        insert_ironwood_note(
-            &conn,
-            account_ref,
-            &fvk,
-            tag,
-            mined_height,
-            crate::governance::BALLOT_DIVISOR * multiple,
-            position,
-        );
-    }
-    conn.execute("DELETE FROM scan_queue", []).unwrap();
-    conn.execute(
-        "INSERT INTO scan_queue (block_range_start, block_range_end, priority) VALUES (0, ?1, 10)",
-        [height + 1],
-    )
-    .unwrap();
-    for block_height in 0..=height {
-        conn.execute("INSERT INTO blocks (height, hash, time, sapling_tree, sapling_commitment_tree_size, orchard_commitment_tree_size, sapling_output_count, orchard_action_count) VALUES (?1, ?2, ?1, ?3, 0, 0, 0, 0)", params![block_height, [block_height as u8; 32], Vec::<u8>::new()]).unwrap();
-    }
+    let notes = prepared
+        .bundle_note_infos
+        .iter()
+        .map(|note| DelegationNote {
+            info: note.clone(),
+            witness: crate::WitnessData {
+                note_commitment: note.commitment.clone(),
+                position: note.position,
+                auth_path: vec![vec![0; 32]; 32],
+                root: round_params.nc_root.clone(),
+            },
+        })
+        .collect::<Vec<_>>();
     let lwd = DelegationLwdInputs {
         network: Network::Regtest,
         round_params,
@@ -76,11 +77,16 @@ fn pipeline_cached_proof_reports_reused_at_both_boundaries() {
         anchor_tree_state_bytes: vec![],
         branch_id_provider: prepared.branch_id_provider.clone(),
     };
+    let identity = DelegationAccountIdentity {
+        fvk_bytes: prepared.delegation_keys.fvk_bytes.clone(),
+        seed_fingerprint: prepared.delegation_keys.seed_fingerprint,
+        account_index: prepared.delegation_keys.account_index,
+    };
     let pipeline = DelegationPipeline::new(
         Arc::clone(&db),
-        WalletDelegationBundleSource::new(SqliteWalletDbOpener::new(path, Network::Regtest)),
+        FixtureNoteSource { notes },
         lwd,
-        &account.expose_uuid().to_string(),
+        identity,
         Some(hotkey),
         crate::BundlePolicy::default(),
         None,

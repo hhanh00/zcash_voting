@@ -12,7 +12,7 @@ use crate::{
     types::{NoteInfo, VotingError, VotingHotkey},
 };
 
-use super::{DelegationBundleSource, DelegationPipeline};
+use super::{DelegationNoteSource, DelegationPipeline};
 
 /// Minimum voting eligibility plus the note value the privacy trim withholds.
 ///
@@ -44,7 +44,7 @@ pub(super) fn decode_anchor_tree_state(bytes: &[u8]) -> Result<TreeState, Voting
     })
 }
 
-impl<S: DelegationBundleSource> DelegationPipeline<S> {
+impl<S: DelegationNoteSource> DelegationPipeline<S> {
     pub(super) fn hotkey(&self) -> Result<&VotingHotkey, VotingError> {
         self.hotkey
             .as_ref()
@@ -125,10 +125,14 @@ impl<S: DelegationBundleSource> DelegationPipeline<S> {
 
     pub(crate) fn execute_select_notes(
         &self,
-        observations: &crate::ObservationScope,
+        _observations: &crate::ObservationScope,
     ) -> Result<Vec<NoteInfo>, VotingError> {
-        self.bundle_source
-            .select_notes(&self.lwd, &self.account_uuid, observations)
+        Ok(self
+            .source
+            .notes_and_witnesses(self.snapshot_height())?
+            .into_iter()
+            .map(|note| note.info)
+            .collect())
     }
 
     /// Creates or validates the round's delegation bundle rows.

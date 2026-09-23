@@ -45,7 +45,7 @@ use crate::{
     round::{BundleLayout, RoundParams, VotingDb},
     types::{
         DelegationProgressReporter, Network, NoteInfo, RoundBoundVotingHotkeyTarget, VotingError,
-        VotingHotkey, VotingHotkeyTarget,
+        VotingHotkey, VotingHotkeyTarget, WitnessData,
     },
     van_blinding::{VanBlinding, VanBlindingKey},
 };
@@ -854,6 +854,149 @@ where
     Ok(prepared)
 }
 
+/// Parameters for preparing one delegation bundle from caller-supplied facts.
+///
+/// The caller owns wallet storage and computes `round_note_infos` and
+/// `witnesses` from its own database. Witnesses must be rooted at the round
+/// snapshot's note commitment root. The delegation keys carry the
+/// crate-internal identity the caller built from primitive account material.
+pub struct PrepareDelegationBundleWithInputsParams<'a> {
+    pub lwd: DelegationLwdInputs,
+    pub session_json: Option<&'a str>,
+    pub round_note_infos: Vec<NoteInfo>,
+    pub delegation_keys: DelegationKeys,
+    pub witnesses: Vec<WitnessData>,
+    pub bundle_index: u32,
+    pub bundle_policy: BundlePolicy,
+}
+
+/// Prepares one delegation bundle from caller-supplied wallet facts.
+///
+/// This is the wallet-free counterpart of [`prepare_delegation_bundle`]: the
+/// caller supplies the snapshot notes and their witnesses, and this function
+/// validates/persists round metadata, plans bundles from the supplied notes,
+/// and stores only the selected bundle's witnesses. It never opens a wallet
+/// database.
+///
+/// # Errors
+///
+/// Returns an error if round context initialization, bundle preparation, or
+/// witness validation/persistence fails.
+pub fn prepare_delegation_bundle_with_inputs(
+    voting_db: &VotingDb,
+    params: PrepareDelegationBundleWithInputsParams<'_>,
+) -> Result<PreparedDelegationBundle, VotingError> {
+    observe_prepare_delegation_bundle_with_inputs(
+        voting_db,
+        params,
+        &crate::ObservationScope::disabled(),
+    )
+}
+
+pub(crate) fn observe_prepare_delegation_bundle_with_inputs(
+    voting_db: &VotingDb,
+    params: PrepareDelegationBundleWithInputsParams<'_>,
+    observations: &crate::ObservationScope,
+) -> Result<PreparedDelegationBundle, VotingError> {
+    let attributed_observations = observations.attributed(crate::ObservationAttribution {
+        bundle_index: Some(params.bundle_index),
+        ..Default::default()
+    });
+    let observation_stage =
+        attributed_observations.stage("delegate::prepare_delegation_bundle_with_inputs");
+    let observations = observation_stage.scope();
+    let operation_result: Result<PreparedDelegationBundle, VotingError> = (|| {
+        let lwd = params.lwd;
+        if lwd.network != params.delegation_keys.network {
+            return Err(VotingError::InvalidInput {
+                message: "delegation LWD network does not match voting hotkey network".to_string(),
+            });
+        }
+        observe_ensure_round_context(
+            voting_db,
+            lwd.network,
+            &lwd.round_params,
+            &lwd.resolved_round_name,
+            params.session_json,
+            observations,
+        )?;
+        let DelegationLwdInputs {
+            round_params,
+            resolved_round_name,
+            anchor_tree_state_bytes,
+            branch_id_provider,
+            network,
+        } = lwd;
+        let round_id = round_params.vote_round_id.clone();
+        voting_db.ensure_round(network, &round_params, None)?;
+        let (layout, bundle_note_infos) = ensure_delegation_bundle_selection(
+            voting_db,
+            &round_id,
+            &params.round_note_infos,
+            params.bundle_index,
+            params.bundle_policy,
+        )?;
+        store_supplied_bundle_witnesses(
+            voting_db,
+            &round_id,
+            params.bundle_index,
+            &bundle_note_infos,
+            &params.witnesses,
+        )?;
+        Ok(PreparedDelegationBundle {
+            round_id,
+            round_params,
+            bundle_index: params.bundle_index,
+            layout,
+            bundle_note_infos,
+            delegation_keys: params.delegation_keys,
+            branch_id_provider,
+            anchor_tree_state_bytes,
+            network,
+            round_name: resolved_round_name,
+        })
+    })();
+    let outcome = if operation_result.is_ok() {
+        crate::ObservationOutcome::Succeeded
+    } else {
+        crate::ObservationOutcome::Failed
+    };
+    observation_stage.finish(
+        outcome,
+        operation_result
+            .as_ref()
+            .err()
+            .map(crate::observability::voting_error_kind),
+    );
+    operation_result
+}
+
+/// Verifies and stores the witnesses for exactly the selected bundle's notes.
+fn store_supplied_bundle_witnesses(
+    voting_db: &VotingDb,
+    round_id: &str,
+    bundle_index: u32,
+    bundle_note_infos: &[NoteInfo],
+    witnesses: &[WitnessData],
+) -> Result<(), VotingError> {
+    let mut bundle_witnesses = Vec::with_capacity(bundle_note_infos.len());
+    for note in bundle_note_infos {
+        let witness = witnesses
+            .iter()
+            .find(|witness| {
+                witness.position == note.position && witness.note_commitment == note.commitment
+            })
+            .ok_or_else(|| VotingError::InvalidInput {
+                message: format!(
+                    "no witness supplied for bundle note at position {}",
+                    note.position
+                ),
+            })?;
+        bundle_witnesses.push(witness.clone());
+    }
+    voting_db.store_witnesses(round_id, bundle_index, &bundle_witnesses)
+}
+
 fn ensure_delegation_bundle_selection(
     voting_db: &VotingDb,
     round_id: &str,
@@ -1196,6 +1339,63 @@ impl PreparedDelegationBundle {
         let operation_result: Result<PreparedDelegationReport, VotingError> = (|| {
             self.observe_ensure_witnesses(voting_db, wallet_db, observations)?;
 
+            crate::precompute::warm_delegation_pir(
+                voting_db,
+                &self.round_id,
+                self.bundle_index,
+                &self.bundle_note_infos,
+                self.layout.clone(),
+                pir_client,
+                self.network,
+                observations,
+            )
+        })();
+        let outcome = if operation_result.is_ok() {
+            crate::ObservationOutcome::Succeeded
+        } else {
+            crate::ObservationOutcome::Failed
+        };
+        observation_stage.finish(
+            outcome,
+            operation_result
+                .as_ref()
+                .err()
+                .map(crate::observability::voting_error_kind),
+        );
+        operation_result
+    }
+
+    /// Warms PIR rows from already-persisted witnesses, without a wallet.
+    ///
+    /// Hosts that supply their own notes and witnesses have already stored the
+    /// selected bundle's witnesses during preparation, so precompute must not
+    /// require a wallet database. This is the wallet-free counterpart of
+    /// [`Self::precompute`].
+    pub(crate) fn observe_precompute_persisted(
+        &self,
+        voting_db: &VotingDb,
+        pir_client: &dyn crate::pir::PirProofSource,
+        observations: &crate::ObservationScope,
+    ) -> Result<PreparedDelegationReport, VotingError> {
+        let attributed = observations.attributed(crate::ObservationAttribution {
+            bundle_index: Some(self.bundle_index),
+            ..Default::default()
+        });
+        let observations = &attributed;
+        observations.bind_round_id(&self.round_id);
+        let observation_stage = observations.stage("delegation::precompute");
+        let observations = observation_stage.scope();
+        let operation_result: Result<PreparedDelegationReport, VotingError> = (|| {
+            if !voting_db.has_complete_witnesses(
+                &self.round_id,
+                self.bundle_index,
+                &self.bundle_note_infos,
+            )? {
+                return Err(VotingError::InvalidInput {
+                    message: "delegation witnesses are not persisted; prepare the bundle first"
+                        .to_string(),
+                });
+            }
             crate::precompute::warm_delegation_pir(
                 voting_db,
                 &self.round_id,

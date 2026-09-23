@@ -20,7 +20,9 @@ use anyhow::{Context, Result};
 
 use zcash_voting::{
     delegate::{gather_delegation_lwd_inputs, ResolveDelegationLwdParams},
-    delegation_pipeline::{DelegationPipeline, SqliteWalletDbOpener},
+    delegation_pipeline::{
+        DelegationAccountIdentity, DelegationPipeline, SqliteWalletDbOpener, WalletNoteSource,
+    },
     round::VotingDb,
     round_drive::{
         FailureIsolation, RoundDriveEvent, RoundDrivePolicy, RoundDriveReporter,
@@ -200,18 +202,31 @@ async fn drive(
         .await
         .map_err(voting_error)?;
 
+        let wallet_opener = SqliteWalletDbOpener::new(
+            config
+                .wallet_db
+                .to_str()
+                .context("wallet path is not UTF-8")?
+                .to_string(),
+            ZCASH_NETWORK,
+        );
+        let identity = DelegationAccountIdentity::from_wallet(
+            &wallet_opener.open_for_read().map_err(voting_error)?,
+            &config.account_uuid,
+        )
+        .map_err(voting_error)?;
+        let note_source = WalletNoteSource::from_anchor_tree_state_bytes(
+            wallet_opener,
+            ZCASH_NETWORK,
+            config.account_uuid.clone(),
+            &lwd.anchor_tree_state_bytes,
+        )
+        .map_err(voting_error)?;
         let pipeline = DelegationPipeline::new(
             Arc::clone(&database),
-            SqliteWalletDbOpener::new(
-                config
-                    .wallet_db
-                    .to_str()
-                    .context("wallet path is not UTF-8")?
-                    .to_string(),
-                ZCASH_NETWORK,
-            ),
+            note_source,
             lwd,
-            &config.account_uuid,
+            identity,
             Some(hotkey.clone()),
             zcash_voting::recoverable_bundle_policy_v1(),
             None,

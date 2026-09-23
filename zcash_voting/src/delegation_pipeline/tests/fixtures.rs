@@ -9,7 +9,7 @@ use crate::{
         zcash_client_sqlite,
     },
     delegate::{DelegationLwdInputs, LightwalletdBranchIdProvider},
-    delegation_pipeline::{DelegationPipeline, WalletDbOpener, WalletDelegationBundleSource},
+    delegation_pipeline::{DelegationAccountIdentity, DelegationPipeline, WalletDbOpener, WalletNoteSource},
     note_bundling::BundlePolicy,
     round::VotingDb,
     storage::queries,
@@ -68,16 +68,23 @@ fn bundle_note() -> NoteInfo {
 
 /// A pipeline bound to an in-memory sidecar whose round row and bundle 0
 /// already exist.
-pub(super) fn pipeline_with_round(
-) -> DelegationPipeline<WalletDelegationBundleSource<NoWalletDatabase>> {
+pub(super) fn pipeline_with_round() -> DelegationPipeline<WalletNoteSource<NoWalletDatabase>> {
     pipeline_with_anchor_tree_state(Vec::new()).unwrap()
+}
+
+fn test_identity() -> DelegationAccountIdentity {
+    DelegationAccountIdentity {
+        fvk_bytes: vec![0xAA; 96],
+        seed_fingerprint: [0x22; 32],
+        account_index: 0,
+    }
 }
 
 /// [`pipeline_with_round`] with the host-supplied anchor tree state bytes,
 /// returning the constructor's verdict on them.
 pub(super) fn pipeline_with_anchor_tree_state(
     anchor_tree_state_bytes: Vec<u8>,
-) -> Result<DelegationPipeline<WalletDelegationBundleSource<NoWalletDatabase>>, VotingError> {
+) -> Result<DelegationPipeline<WalletNoteSource<NoWalletDatabase>>, VotingError> {
     let voting_db = Arc::new(VotingDb::open_in_memory().unwrap());
     voting_db.set_wallet_id(WALLET_ID);
     queries::insert_round(
@@ -103,9 +110,14 @@ pub(super) fn pipeline_with_anchor_tree_state(
     };
     DelegationPipeline::new(
         voting_db,
-        WalletDelegationBundleSource::new(NoWalletDatabase),
+        WalletNoteSource::new(
+            NoWalletDatabase,
+            Network::Testnet,
+            "pipeline-account",
+            zcash_client_backend::proto::service::TreeState::default(),
+        ),
         lwd,
-        "pipeline-account",
+        test_identity(),
         None,
         BundlePolicy::default(),
         None,

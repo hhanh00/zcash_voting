@@ -7,7 +7,7 @@ use crate::{
     types::{DelegationProgressReporter, Network, VotingError, VotingHotkey, VotingHotkeyTarget},
 };
 
-use super::{DelegationBundleSource, DelegationPipeline, DelegationSigner};
+use super::{DelegationNoteSource, DelegationPipeline, DelegationSigner};
 
 /// Object-safe delegation stages the round executor drives.
 ///
@@ -114,7 +114,7 @@ pub trait DelegationDriver: Send + Sync {
     }
 }
 
-impl<S: DelegationBundleSource> DelegationDriver for DelegationPipeline<S> {
+impl<S: DelegationNoteSource> DelegationDriver for DelegationPipeline<S> {
     fn round_id(&self) -> &str {
         DelegationPipeline::round_id(self)
     }
