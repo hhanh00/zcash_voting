@@ -13,7 +13,7 @@ use crate::{
     types::VotingError,
 };
 
-use super::{DelegationPipeline, WalletDbOpener};
+use super::{DelegationBundleSource, DelegationPipeline};
 
 /// Produces the account SpendAuth signature for a delegation.
 ///
@@ -57,7 +57,7 @@ pub enum DelegationSigner {
     Keystone(KeystoneSignatureSource),
 }
 
-impl<W: WalletDbOpener> DelegationPipeline<W> {
+impl<S: DelegationBundleSource> DelegationPipeline<S> {
     /// Resolves the SpendAuth signature for a prepared bundle.
     ///
     /// Software signers receive the bundle's signing request and return the

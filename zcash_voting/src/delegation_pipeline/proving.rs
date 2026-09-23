@@ -3,20 +3,19 @@
 
 use crate::{
     delegate::{
-        self, DelegationProgress, DelegationProofStatus, KeystoneSigningRequest,
-        PrepareDelegationBundleParams, PreparedDelegationBundle, PreparedDelegationReport,
-        SignedDelegationBundle,
+        DelegationProgress, DelegationProofStatus, KeystoneSigningRequest,
+        PreparedDelegationBundle, PreparedDelegationReport, SignedDelegationBundle,
     },
     pir::{PirFleet, PirProofSource},
     types::{DelegationProgressReporter, DelegationSetupField, NoopProgressReporter, VotingError},
 };
 
 use super::{
-    proving_thread::start_proving_cache_warmup, DelegationPipeline, DelegationSigner,
-    WalletDbOpener,
+    proving_thread::start_proving_cache_warmup, DelegationBundleSource,
+    DelegationBundleSourceRequest, DelegationPipeline, DelegationSigner,
 };
 
-impl<W: WalletDbOpener> DelegationPipeline<W> {
+impl<S: DelegationBundleSource> DelegationPipeline<S> {
     /// Prepares one bundle: round metadata, wallet snapshot, and witnesses.
     pub fn prepare(&self, bundle_index: u32) -> Result<PreparedDelegationBundle, VotingError> {
         self.observe_prepare(bundle_index, &crate::ObservationScope::disabled())
@@ -72,12 +71,10 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
         observations: &crate::ObservationScope,
     ) -> Result<PreparedDelegationBundle, VotingError> {
         let hotkey = self.hotkey()?;
-        let wallet = self.wallet.open_for_read()?;
-        let mut prepared = delegate::observe_prepare_delegation_bundle(
+        let mut prepared = self.bundle_source.prepare(
             self.scoped_voting_db()?,
-            &wallet,
-            PrepareDelegationBundleParams {
-                lwd: self.lwd.clone(),
+            DelegationBundleSourceRequest {
+                lwd: &self.lwd,
                 session_json: self.session_json.as_deref(),
                 account_uuid: &self.account_uuid,
                 voting_hotkey: hotkey,
@@ -258,9 +255,13 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
         observations: &crate::ObservationScope,
     ) -> Result<PreparedDelegationReport, VotingError> {
         let prepared = self.execute_prepare(bundle_index, observations)?;
-        let wallet = self.wallet.open_for_read()?;
         pir.with_failover(|session| {
-            prepared.observe_precompute(self.scoped_voting_db()?, &wallet, session, observations)
+            self.bundle_source.precompute(
+                self.scoped_voting_db()?,
+                &prepared,
+                session,
+                observations,
+            )
         })
     }
 
@@ -356,10 +357,14 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
         observations: &crate::ObservationScope,
     ) -> Result<DelegationProofStatus, VotingError> {
         start_proving_cache_warmup();
-        let wallet = self.wallet.open_for_read()?;
         pir.with_failover(|session| {
             let source: &dyn PirProofSource = session;
-            prepared.observe_precompute(self.scoped_voting_db()?, &wallet, source, observations)?;
+            self.bundle_source.precompute(
+                self.scoped_voting_db()?,
+                prepared,
+                source,
+                observations,
+            )?;
             prepared
                 .observe_ensure_proof(self.scoped_voting_db()?, source, progress, observations)
                 .map(|completion| completion.status)

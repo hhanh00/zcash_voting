@@ -7,12 +7,12 @@ use crate::{
     types::{DelegationProgressReporter, Network, VotingError, VotingHotkey, VotingHotkeyTarget},
 };
 
-use super::{DelegationPipeline, DelegationSigner, WalletDbOpener};
+use super::{DelegationBundleSource, DelegationPipeline, DelegationSigner};
 
 /// Object-safe delegation stages the round executor drives.
 ///
-/// [`DelegationPipeline`] implements this for any wallet opener, so the
-/// executor does not carry the opener's type parameter.
+/// [`DelegationPipeline`] implements this for any wallet-data source, so the
+/// executor does not carry the source's type parameter.
 pub trait DelegationDriver: Send + Sync {
     /// Round the driver is bound to.
     fn round_id(&self) -> &str;
@@ -114,7 +114,7 @@ pub trait DelegationDriver: Send + Sync {
     }
 }
 
-impl<W: WalletDbOpener> DelegationDriver for DelegationPipeline<W> {
+impl<S: DelegationBundleSource> DelegationDriver for DelegationPipeline<S> {
     fn round_id(&self) -> &str {
         DelegationPipeline::round_id(self)
     }

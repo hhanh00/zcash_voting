@@ -12,7 +12,7 @@ use crate::{
     types::{NoteInfo, VotingError, VotingHotkey},
 };
 
-use super::{DelegationPipeline, WalletDbOpener};
+use super::{DelegationBundleSource, DelegationPipeline};
 
 /// Minimum voting eligibility plus the note value the privacy trim withholds.
 ///
@@ -44,17 +44,13 @@ pub(super) fn decode_anchor_tree_state(bytes: &[u8]) -> Result<TreeState, Voting
     })
 }
 
-impl<W: WalletDbOpener> DelegationPipeline<W> {
+impl<S: DelegationBundleSource> DelegationPipeline<S> {
     pub(super) fn hotkey(&self) -> Result<&VotingHotkey, VotingError> {
         self.hotkey
             .as_ref()
             .ok_or_else(|| VotingError::InvalidInput {
                 message: "this delegation stage requires the round voting hotkey".to_string(),
             })
-    }
-
-    pub(super) fn anchor_tree_state(&self) -> Result<TreeState, VotingError> {
-        decode_anchor_tree_state(&self.lwd.anchor_tree_state_bytes)
     }
 
     /// Ensures the round row exists and returns its display context.
@@ -131,16 +127,8 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
         &self,
         observations: &crate::ObservationScope,
     ) -> Result<Vec<NoteInfo>, VotingError> {
-        let wallet = self.wallet.open_for_read()?;
-        let selected = crate::selection::observe_select_notes_with_wallet_db(
-            &wallet,
-            self.lwd.network,
-            &self.account_uuid,
-            self.snapshot_height(),
-            self.anchor_tree_state()?,
-            observations,
-        )?;
-        Ok(selected.voting_note_infos())
+        self.bundle_source
+            .select_notes(&self.lwd, &self.account_uuid, observations)
     }
 
     /// Creates or validates the round's delegation bundle rows.

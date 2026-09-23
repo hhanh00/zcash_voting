@@ -9,7 +9,7 @@ use crate::{
         zcash_client_sqlite,
     },
     delegate::{DelegationLwdInputs, LightwalletdBranchIdProvider},
-    delegation_pipeline::{DelegationPipeline, WalletDbOpener},
+    delegation_pipeline::{DelegationPipeline, WalletDbOpener, WalletDelegationBundleSource},
     note_bundling::BundlePolicy,
     round::VotingDb,
     storage::queries,
@@ -68,7 +68,8 @@ fn bundle_note() -> NoteInfo {
 
 /// A pipeline bound to an in-memory sidecar whose round row and bundle 0
 /// already exist.
-pub(super) fn pipeline_with_round() -> DelegationPipeline<NoWalletDatabase> {
+pub(super) fn pipeline_with_round(
+) -> DelegationPipeline<WalletDelegationBundleSource<NoWalletDatabase>> {
     pipeline_with_anchor_tree_state(Vec::new()).unwrap()
 }
 
@@ -76,7 +77,7 @@ pub(super) fn pipeline_with_round() -> DelegationPipeline<NoWalletDatabase> {
 /// returning the constructor's verdict on them.
 pub(super) fn pipeline_with_anchor_tree_state(
     anchor_tree_state_bytes: Vec<u8>,
-) -> Result<DelegationPipeline<NoWalletDatabase>, VotingError> {
+) -> Result<DelegationPipeline<WalletDelegationBundleSource<NoWalletDatabase>>, VotingError> {
     let voting_db = Arc::new(VotingDb::open_in_memory().unwrap());
     voting_db.set_wallet_id(WALLET_ID);
     queries::insert_round(
@@ -102,7 +103,7 @@ pub(super) fn pipeline_with_anchor_tree_state(
     };
     DelegationPipeline::new(
         voting_db,
-        NoWalletDatabase,
+        WalletDelegationBundleSource::new(NoWalletDatabase),
         lwd,
         "pipeline-account",
         None,

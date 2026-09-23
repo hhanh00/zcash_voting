@@ -20,6 +20,7 @@
 //! SpendAuth signature; a Keystone wallet supplies the device signature.
 
 mod bundle_setup;
+mod bundle_source;
 mod executor_driver;
 mod proving;
 mod proving_thread;
@@ -36,6 +37,9 @@ use crate::{
 };
 
 pub use bundle_setup::VotingEligibilityReport;
+pub use bundle_source::{
+    DelegationBundleSource, DelegationBundleSourceRequest, WalletDelegationBundleSource,
+};
 pub use executor_driver::DelegationDriver;
 pub use proving_thread::start_proving_cache_warmup;
 pub use signing::{DelegationSigner, KeystoneSignatureSource, SpendAuthSigner};
@@ -43,13 +47,13 @@ pub use wallet_access::{SqliteWalletDbOpener, WalletDbOpener};
 
 /// One account's delegation work for one round.
 ///
-/// The wallet is captured at construction: the pipeline works on its own
-/// handle over the sidecar connection it was given, so a later
-/// `set_wallet_id` on the host's handle cannot retarget delegation work.
-pub struct DelegationPipeline<W: WalletDbOpener> {
+/// The wallet-data source is captured at construction. It supplies only the
+/// host wallet material; the pipeline keeps the voting database handle scoped
+/// to the wallet selected here.
+pub struct DelegationPipeline<S: DelegationBundleSource> {
     wallet_id: String,
     voting_db: Arc<VotingDb>,
-    wallet: W,
+    bundle_source: S,
     lwd: DelegationLwdInputs,
     session_json: Option<String>,
     account_uuid: String,
@@ -58,7 +62,7 @@ pub struct DelegationPipeline<W: WalletDbOpener> {
     ledger_output_review: bool,
 }
 
-impl<W: WalletDbOpener> DelegationPipeline<W> {
+impl<S: DelegationBundleSource> DelegationPipeline<S> {
     /// Binds the pipeline. `hotkey` may be `None` for stages that need no
     /// hotkey (bundle setup and eligibility); preparing a bundle requires it.
     ///
@@ -68,7 +72,7 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
     /// or the hotkey network does not match the lightwalletd inputs.
     pub fn new(
         voting_db: Arc<VotingDb>,
-        wallet: W,
+        bundle_source: S,
         lwd: DelegationLwdInputs,
         account_uuid: &str,
         hotkey: Option<VotingHotkey>,
@@ -95,7 +99,7 @@ impl<W: WalletDbOpener> DelegationPipeline<W> {
         Ok(Self {
             wallet_id,
             voting_db,
-            wallet,
+            bundle_source,
             lwd,
             session_json: session_json.map(str::to_string),
             account_uuid: account_uuid.to_string(),

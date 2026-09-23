@@ -1,5 +1,7 @@
 use super::*;
-use crate::delegation_pipeline::{DelegationPipeline, SqliteWalletDbOpener};
+use crate::delegation_pipeline::{
+    DelegationPipeline, SqliteWalletDbOpener, WalletDelegationBundleSource,
+};
 use std::sync::Arc;
 
 struct NoPirTransport;
@@ -76,7 +78,7 @@ fn pipeline_cached_proof_reports_reused_at_both_boundaries() {
     };
     let pipeline = DelegationPipeline::new(
         Arc::clone(&db),
-        SqliteWalletDbOpener::new(path, Network::Regtest),
+        WalletDelegationBundleSource::new(SqliteWalletDbOpener::new(path, Network::Regtest)),
         lwd,
         &account.expose_uuid().to_string(),
         Some(hotkey),

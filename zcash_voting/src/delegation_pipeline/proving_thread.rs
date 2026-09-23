@@ -9,11 +9,11 @@ use crate::{
     types::{DelegationProgressReporter, VotingError},
 };
 
-use super::{DelegationPipeline, DelegationSigner, WalletDbOpener};
+use super::{DelegationBundleSource, DelegationPipeline, DelegationSigner};
 
 static PROVING_CACHE_WARMUP_STARTED: OnceLock<()> = OnceLock::new();
 
-impl<W: WalletDbOpener + 'static> DelegationPipeline<W> {
+impl<S: DelegationBundleSource + 'static> DelegationPipeline<S> {
     /// Proves and signs one bundle using blocking orchestration and shared CPU execution.
     ///
     /// Dropping the future removes queued proof work. Running CPU work finishes;
