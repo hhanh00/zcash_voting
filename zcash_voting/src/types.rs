@@ -363,7 +363,7 @@ impl Parameters for Network {
                     Some(BlockHeight::from_u32(REGTEST_NU6_3_ACTIVATION_HEIGHT))
                 }
                 // ZSA-only upgrade; voting has no activation height for it.
-                NetworkUpgrade::Nu7 => None,
+                NetworkUpgrade::Nu7 | NetworkUpgrade::Zsa => None,
             },
         }
     }
@@ -668,7 +668,11 @@ impl NoteInfo {
             rho: note.rho().to_bytes().to_vec(),
             rseed: note.rseed().as_bytes().to_vec(),
             scope,
-            ufvk_str: ufvk.encode(network),
+            ufvk_str: ufvk
+                .encode(network)
+                .map_err(|error| VotingError::InvalidInput {
+                    message: format!("cannot encode unified viewing key: {error}"),
+                })?,
         })
     }
 }

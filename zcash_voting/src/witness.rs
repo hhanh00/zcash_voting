@@ -10,7 +10,9 @@ use crate::{
     types::{Network, NoteInfo, VotingError, VotingRoundParams, WitnessData},
 };
 
-use incrementalmerkletree::{frontier::CommitmentTree, Hashable, Level, MerklePath, Position};
+use incrementalmerkletree_crypto::{
+    frontier::CommitmentTree, Hashable, Level, MerklePath, Position,
+};
 use orchard::tree::MerkleHashOrchard;
 use prost::Message;
 use subtle::CtOption;
@@ -409,8 +411,8 @@ mod tests {
     use super::*;
 
     pub(crate) use crate::backend::pasta_curves;
-    use incrementalmerkletree::frontier::{CommitmentTree, Frontier};
-    use incrementalmerkletree::Retention;
+    use incrementalmerkletree_crypto::frontier::{CommitmentTree, Frontier};
+    use incrementalmerkletree_crypto::Retention;
     use pasta_curves::group::ff::PrimeField;
     use pasta_curves::pallas;
     use zcash_client_backend::data_api::WalletCommitmentTrees;

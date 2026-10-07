@@ -67,10 +67,8 @@ impl DelegationAccountIdentity {
 /// every witnessable note and the pipeline applies denomination and
 /// `BundlePolicy` rules.
 pub trait DelegationNoteSource: Send + Sync {
-    fn notes_and_witnesses(
-        &self,
-        snapshot_height: u64,
-    ) -> Result<Vec<DelegationNote>, VotingError>;
+    fn notes_and_witnesses(&self, snapshot_height: u64)
+        -> Result<Vec<DelegationNote>, VotingError>;
 }
 
 impl<T: DelegationNoteSource + ?Sized> DelegationNoteSource for std::sync::Arc<T> {
@@ -123,12 +121,11 @@ impl<W> WalletNoteSource<W> {
         anchor_tree_state_bytes: &[u8],
     ) -> Result<Self, VotingError> {
         use prost::Message as _;
-        let anchor_tree_state = zcash_client_backend::proto::service::TreeState::decode(
-            anchor_tree_state_bytes,
-        )
-        .map_err(|e| VotingError::InvalidInput {
-            message: format!("delegation anchor tree state bytes do not decode: {e}"),
-        })?;
+        let anchor_tree_state =
+            zcash_client_backend::proto::service::TreeState::decode(anchor_tree_state_bytes)
+                .map_err(|e| VotingError::InvalidInput {
+                    message: format!("delegation anchor tree state bytes do not decode: {e}"),
+                })?;
         Ok(Self::new(wallet, network, account_uuid, anchor_tree_state))
     }
 }
@@ -138,7 +135,7 @@ impl<W: super::WalletDbOpener> DelegationNoteSource for WalletNoteSource<W> {
         &self,
         snapshot_height: u64,
     ) -> Result<Vec<DelegationNote>, VotingError> {
-        use incrementalmerkletree::Position;
+        use incrementalmerkletree_crypto::Position;
         use zcash_protocol::consensus::BlockHeight;
 
         let wallet = self.wallet.open_for_read()?;
@@ -151,23 +148,28 @@ impl<W: super::WalletDbOpener> DelegationNoteSource for WalletNoteSource<W> {
         )?;
         let notes = selected.voting_note_infos();
 
-        let tree = selected.anchor_tree_state.ironwood_tree().map_err(|e| {
-            VotingError::InvalidInput {
-                message: format!("failed to parse Ironwood tree from anchor tree state: {e}"),
-            }
-        })?;
-        let root = tree.root().to_bytes().to_vec();
-        let frontier =
-            tree.to_frontier()
-                .take()
-                .ok_or_else(|| VotingError::InvalidInput {
-                    message: "empty Ironwood frontier at snapshot height".to_string(),
+        let tree =
+            selected
+                .anchor_tree_state
+                .ironwood_tree()
+                .map_err(|e| VotingError::InvalidInput {
+                    message: format!("failed to parse Ironwood tree from anchor tree state: {e}"),
                 })?;
+        let root = tree.root().to_bytes().to_vec();
+        let frontier = tree
+            .to_frontier()
+            .take()
+            .ok_or_else(|| VotingError::InvalidInput {
+                message: "empty Ironwood frontier at snapshot height".to_string(),
+            })?;
 
         let height = u32::try_from(snapshot_height).map_err(|_| VotingError::InvalidInput {
             message: format!("snapshot_height {snapshot_height} does not fit in u32"),
         })?;
-        let positions: Vec<Position> = notes.iter().map(|note| Position::from(note.position)).collect();
+        let positions: Vec<Position> = notes
+            .iter()
+            .map(|note| Position::from(note.position))
+            .collect();
         let paths = wallet
             .generate_ironwood_witnesses_at_historical_height(
                 &positions,

@@ -6,7 +6,7 @@ use halo2_proofs::{
     plonk,
     transcript::{Blake2bWrite, Challenge255},
 };
-use incrementalmerkletree::Hashable;
+use incrementalmerkletree_crypto::Hashable;
 use orchard::{
     keys::{Diversifier, FullViewingKey, Scope, SpendValidatingKey},
     note::{ExtractedNoteCommitment, NoteVersion, RandomSeed, Rho},
@@ -587,7 +587,7 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
 
-    use incrementalmerkletree::{Hashable, Level};
+    use incrementalmerkletree_crypto::{Hashable, Level};
     use orchard::{
         keys::Scope, note::commitment::ExtractedNoteCommitment, note::Rho, tree::MerkleHashOrchard,
         value::NoteValue, NOTE_COMMITMENT_TREE_DEPTH as TEST_TREE_DEPTH,

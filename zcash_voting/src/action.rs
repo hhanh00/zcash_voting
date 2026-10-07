@@ -159,19 +159,18 @@ pub(crate) fn derive_governance_output_cmx(
             ),
         })?;
     let note_version = VotingShieldedProtocol::for_branch_id(branch_id)?.note_version();
-    let output_note =
-        orchard::Note::from_parts(
-            hotkey_address,
-            NoteValue::ZERO,
-            orchard::note::AssetBase::zatoshi(),
-            rho,
-            rseed,
-            note_version,
-        )
-            .into_option()
-            .ok_or_else(|| VotingError::Internal {
-                message: "failed to reconstruct stored governance output note".to_string(),
-            })?;
+    let output_note = orchard::Note::from_parts(
+        hotkey_address,
+        NoteValue::ZERO,
+        orchard::note::AssetBase::zatoshi(),
+        rho,
+        rseed,
+        note_version,
+    )
+    .into_option()
+    .ok_or_else(|| VotingError::Internal {
+        message: "failed to reconstruct stored governance output note".to_string(),
+    })?;
     let output_cmx: orchard::note::ExtractedNoteCommitment = output_note.commitment().into();
 
     Ok(output_cmx.to_bytes())
@@ -593,9 +592,10 @@ pub(crate) fn build_governance_pczt(
     // Use Creator::build_from_parts to construct the PCZT with the selected
     // Orchard or Ironwood bundle, matching the wallet transaction builder path.
     let consensus_network = consensus_network_for_voting_network(network);
-    let hotkey_user_address = UnifiedAddress::from_receivers(Some(hotkey_addr.clone()), None, None)
-        .expect("an Orchard receiver forms a valid Unified Address")
-        .encode(&consensus_network);
+    let hotkey_user_address =
+        UnifiedAddress::from_receivers(Some(hotkey_addr.clone()), None, None, None, None)
+            .expect("an Orchard receiver forms a valid Unified Address")
+            .encode(&consensus_network);
 
     for _ in 0..MAX_PCZT_LAYOUT_ATTEMPTS {
         // TX1 is V6-only and is never proved or broadcast, so its unused anchor
@@ -740,7 +740,7 @@ pub(crate) fn build_governance_pczt(
 
         // Run IO Finalizer so the Signer (Keystone) can compute the sighash.
         let (pczt, _) = pczt::roles::io_finalizer::IoFinalizer::new(pczt)
-            .finalize_io()
+            .finalize_io(voting_crypto_deps::rand::rngs::OsRng)
             .map_err(|e| VotingError::Internal {
                 message: format!("IoFinalizer::finalize_io failed: {:?}", e),
             })?;
