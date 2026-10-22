@@ -28,6 +28,9 @@ lrz = [
     "pczt/io-finalizer",
     "pczt/signer",
     "pczt/zcp-builder",
+    # Same cfg split as zcash_client_sqlite below: pczt passes TransactionData
+    # the zip233 amount only under its own zip-233 feature.
+    "pczt/zip-233",
     "zcash_client_sqlite/orchard",
     "zcash_client_sqlite/zip-233",
 ]
@@ -96,16 +99,16 @@ zcash_protocol = { workspace = true }
 # feature with no way to opt out, and the ZSA branch does not keep that crate
 # building. zkool supplies notes and witnesses itself, so the wallet-database
 # path is dead weight here; depend on the rest directly instead.
-zcash_client_backend = { version = "=0.25.0-pre.1", default-features = false }
-zcash_keys = { version = "=0.17.0-pre.1", default-features = false }
-zcash_primitives = { version = "=0.31.0-pre.1", default-features = false }
+zcash_client_backend = { version = "0.25", default-features = false }
+zcash_keys = { version = "0.17", default-features = false }
+zcash_primitives = { version = "0.31", default-features = false }
 orchard = { version = "0.16" }
-pczt = { version = "=0.10.0-pre.1" }
+pczt = { version = "0.10" }
 # Kept in the build rather than gated out. The ZSA branch's copy failed to
 # compile only because `zip-233` was off here while zcash_primitives had it on
 # (the cfg on TransactionData::from_parts's zip233_amount is evaluated in each
 # crate separately, so the arities disagreed). Enabling it below fixes that.
-zcash_client_sqlite = { version = "=0.23.0-pre.1", default-features = false }
+zcash_client_sqlite = { version = "0.23", default-features = false }
 uuid = "1.23.1"
 
 [dev-dependencies]
