@@ -729,6 +729,7 @@ mod tests {
             if let Some(note) = Option::<orchard::Note>::from(orchard::Note::from_parts(
                 address,
                 NoteValue::from_raw(value),
+                orchard::note::AssetBase::zatoshi(),
                 rho,
                 rseed,
                 version,
@@ -774,6 +775,7 @@ mod tests {
         orchard::Note::from_parts(
             address,
             NoteValue::from_raw(full_note.value),
+            orchard::note::AssetBase::zatoshi(),
             rho,
             rseed,
             version,

@@ -1346,6 +1346,7 @@ mod tests {
                 if let Some(note) = Option::<orchard::Note>::from(orchard::Note::from_parts(
                     recipient,
                     NoteValue::from_raw(value_zatoshi),
+                    orchard::note::AssetBase::zatoshi(),
                     rho,
                     rseed,
                     note_version,
@@ -1362,6 +1363,7 @@ mod tests {
         match version {
             NoteVersion::V2 => 2,
             NoteVersion::V3 => 3,
+            NoteVersion::V3ZSA => panic!("voting fixtures only build native ZEC notes"),
         }
     }
 

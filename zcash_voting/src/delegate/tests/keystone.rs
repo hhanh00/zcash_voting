@@ -510,7 +510,7 @@ fn replanned_bundle_at_the_same_index_gets_its_own_ledger_retry() {
 
 #[test]
 fn late_ledger_rejection_leaves_a_pruned_plan_and_a_cleared_round_absent() {
-    let (pipeline, _wallet) = tests::pipeline_fixture::pipeline_with_wallet();
+    let pipeline = tests::pipeline_fixture::pipeline_with_fixture_notes();
     let pipeline = pipeline.with_ledger_output_review();
     let db = pipeline.voting_db();
     let round = pipeline.round_id();
