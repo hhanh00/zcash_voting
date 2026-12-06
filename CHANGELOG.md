@@ -4,7 +4,203 @@ All notable changes to this workspace will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this workspace adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v5.4.1
+
+### Changed
+
+- Fetch PIR proofs five at a time (one bundle's note slots), one fetch at a
+  time per process. Wallets with many notes or slow uplinks no longer upload
+  every 1.6 MB tier-1 query at once. Every chunk is still sent after a failure
+  and nothing is saved unless all succeed, so the number of queries a server
+  sees never depends on which proofs failed.
+- Let the first PIR attempt use the whole 60-second budget instead of 15
+  seconds. Connection setup is still bounded at 5 seconds, and a retry still
+  runs after an early failure such as a severed upload.
+
+### Fixed
+
+- Wallets can recover unsigned delegations saved before Ledger output review was
+  enabled. Recovery preserves the authorized title, amount, and voting commitment,
+  and keeps the note witnesses needed to prove the replacement.
+- After verifying the Ledger account, a wallet that receives status `0x6a80` on
+  Ironwood instruction `0x58` can call `recover_rejected_ledger_request` with
+  the rejected signing hash. Each saved bundle gets one such retry across
+  restarts. The voter reviews and approves the replacement on the device.
+  A late device reply cannot recreate a deleted round or bundle, and a newly
+  planned bundle at the same index gets its own retry.
+
+## v5.4.0
+
+Version 5.4.0 moves the default backend from Zakura Common 4.0.0 to Common
+5.4.0 and the wallet facade to `zakura-wallet-lib 0.1.0-rc9.8`. Public notes,
+addresses, witnesses, and keys on the default backend now belong to Common 5,
+so this is an opt-in upgrade despite its minor version number. The voting
+lifecycle, wire formats, vote-tree encoding, voting-sidecar schema,
+verification keys, and Rust 1.97 minimum are unchanged. The `lrz` backend keeps
+the same upstream releases. See [Migrating from 5.3 to 5.4](docs/migrating-to-5.4.md).
+
+- Zakura clients: move direct Common, wallet, circuit, and PIR dependencies to
+  the Common 5.4 matrix in the migration guide in the same change. The wallet
+  crates' rc9.7 SQLite migrations only add indexes, but rc9.7 changes some
+  wallet APIs.
+- The default backend now pins `zakura-client-backend` and
+  `zakura-client-sqlite` to `0.1.0-rc9.8` and `zakura-pczt` to `0.1.0-rc9.1`
+  directly. The facade's pre-release
+  requirements also accept later wallet pre-releases, which may move to
+  another Common family.
+- A fresh resolution of 5.2.0 or 5.3.0 without a lockfile now selects the
+  Common 5.4 wallet crates beside those releases' Common 4 crates, and does not
+  build. Keep your lockfile, or pin the wallet crates as described in
+  [Staying on 5.3](docs/migrating-to-5.4.md#staying-on-53).
+
+### Changed
+
+- Use Zakura Common 5.4.0, `voting-circuits 0.15.0`, and
+  `voting-crypto-deps 0.5.0`.
+- Use `pir-client 0.10.0`, `pir-types 0.9.0`, and `imt-tree 0.8.0`.
+- Use `zakura-wallet-lib 0.1.0-rc9.8`, and pin `zakura-client-backend` and
+  `zakura-client-sqlite` `0.1.0-rc9.8` and `zakura-pczt` `0.1.0-rc9.1` on the
+  default backend.
+- Release `vote-commitment-tree 0.9.0` and `vote-commitment-tree-client 0.11.0`
+  on the Common 5.4 family.
+
+## v5.3.0
+
+Version 5.3.0 moves the wallet facade from `zakura-wallet-lib 0.1.0-rc9.2` to
+`0.1.0-rc9.6`, which raises the minimum wallet crate versions on both
+backends. The voting lifecycle, wire formats, vote-tree encoding,
+voting-sidecar schema, and Rust 1.97 minimum are unchanged. See
+[Migrating from 5.2 to 5.3](docs/migrating-to-5.3.md).
+
+- LRZ clients: the `lrz` backend now requires the stable upstream releases
+  `zcash_primitives 0.31`, `zcash_protocol 0.11`, `zcash_client_backend 0.25`,
+  `zcash_client_sqlite 0.23`, `zcash_keys 0.17`, and `pczt 0.10` instead of
+  accepting their pre-releases. Clients already on those stable releases need
+  no other change.
+- Zakura clients: the default backend now requires `zakura-client-backend` and
+  `zakura-client-sqlite` `0.1.0-rc9.6`. Those releases change wallet APIs and
+  add wallet database migrations, including the irreversible `one_time_reset`.
+  Move direct dependencies and Git patches for those crates in the same change.
+  `zcash_voting` runs no wallet migrations, so back up and qualify existing
+  wallet databases with your own wallet upgrade before adopting this release.
+- This ships as a minor release because it raises minimums within ranges that
+  5.2.0 already accepts. The rc9.2 facade's pre-release requirements admit
+  newer `0.1.0-rc9.N` wallet crates, so a fresh resolution of 5.2.0 already
+  selects rc9.6. To keep an earlier wallet stack, stay on 5.2.x and keep your
+  wallet crate pins or lockfile. 5.3.0 cannot resolve with wallet crates older
+  than rc9.6.
+
+### Changed
+
+- Use `zakura-wallet-lib 0.1.0-rc9.6`.
+- Require `zcash_protocol 0.11` for the `lrz` backend.
+
+## v5.2.0
+
+Version 5.2.0 is the first stable release of the 5.2 line. It moves the
+default backend to Zakura Common 4.0.0 and requires Rust 1.97. Public notes,
+addresses, witnesses, and cryptographic keys must come from the matching
+dependency family, so this is an opt-in upgrade for Rust integrations despite
+its minor version number. The 5.1.x line keeps its existing dependencies. The
+voting lifecycle, wire formats, vote-tree encoding, and voting-sidecar schema
+are unchanged. See [Migrating from 5.1 to 5.2](docs/migrating-to-common-v3.md).
+
+Upgrade paths:
+
+- From 5.1.0 or a 5.1.1 prerelease, follow the migration guide. LRZ clients
+  must validate existing wallet databases before adopting 5.2. This release
+  already includes the v5.0.2 SQLite writer reservation and tree-recovery
+  fixes and v5.1.0's opt-in Ledger output review.
+- From 5.2.0-rc.2, the dependency family and public types are unchanged.
+- From 5.2.0-rc.1, move direct Common, wallet, circuit, and PIR dependencies
+  from Common v3 to the Common 4 matrix in the migration guide together.
+
+### Changed
+
+- Use published `zakura-protocol 4.0.0`, `voting-circuits 0.14.0`,
+  `voting-crypto-deps 0.4.0`, `imt-tree 0.7.0`, `pir-types 0.8.0`,
+  `pir-client 0.9.0`, and `zakura-wallet-lib 0.1.0-rc9.2`. The alternate LRZ
+  backend adapts to upstream's fallible viewing-key encoding, non-expiring
+  address constructors, and caller-supplied PCZT signing RNG.
+- Accept Ironwood snapshots on the NU7 consensus branch in addition to NU6.3,
+  and activate NU7 on `Network::Regtest` at height 11. The delegation signing
+  transaction (TX1) keeps the fixed V6 / NU6.3 signing profile for NU7
+  snapshots, so existing vote chains verify NU7 delegations without an
+  upgrade. Ironwood note and bundle versions are unchanged.
+- Release `vote-commitment-tree 0.8.1` and `vote-commitment-tree-client 0.10.1`.
+  Their backend features now enable only the field and Poseidon dependencies
+  instead of the full Orchard cryptography bundle. Public APIs, tree hashes,
+  and wire formats are unchanged.
+- Build the lightwalletd gRPC client without Tonic's default server and Axum
+  router dependencies. Public APIs are unchanged.
+
+## v5.2.0-rc.2
+
+Version 5.2.0-rc.2 moves the default backend from Zakura Common v3 to Common
+4.0.0. This changes the public cryptographic type family again for
+integrations qualifying 5.2.0-rc.1: upgrade direct Common, wallet, circuit, and
+PIR dependencies together. The voting lifecycle, wire formats, vote-tree
+encoding, and voting-sidecar schema remain unchanged, and Rust 1.97 remains
+the minimum. As with rc.1, this is an opt-in upgrade for the 5.2 line only;
+5.1.x keeps its existing dependencies. See
+[Migrating from 5.1 to 5.2](docs/migrating-to-common-v3.md).
+
+### Changed
+
+- Use published `zakura-protocol 4.0.0`, `voting-circuits 0.14.0`,
+  `voting-crypto-deps 0.4.0`, `imt-tree 0.7.0`, `pir-types 0.8.0`,
+  `pir-client 0.9.0`, and `zakura-wallet-lib 0.1.0-rc9.2`.
+- Release `vote-commitment-tree 0.8.0` and
+  `vote-commitment-tree-client 0.10.0` with the matching cryptographic types.
+
+## v5.2.0-rc.1
+
+Version 5.2 moves the default backend from Zakura Common v2 to v3 and requires
+Rust 1.97. Public notes, addresses, witnesses, and cryptographic keys must come
+from the matching dependency family. The voting lifecycle and voting-sidecar
+schema remain unchanged.
+The 5.1.x line keeps its existing dependencies; LRZ clients must opt into 5.2
+after adapting and validating their integration, including existing wallet
+databases. See [Migrating from 5.1 to 5.2](docs/migrating-to-common-v3.md).
+
+### Changed
+
+- Use published `voting-circuits 0.13.0`, `voting-crypto-deps 0.3.0`,
+  `imt-tree 0.6.0`, `pir-types 0.7.0`, `pir-client 0.8.0`, and
+  `zakura-wallet-lib 0.1.0-rc8`; remove the temporary source pins.
+- Release `vote-commitment-tree 0.7.0` and
+  `vote-commitment-tree-client 0.9.0` with the matching cryptographic types.
+- Adapt the alternate upstream backend to its fallible viewing-key encoding,
+  non-expiring address constructors, and caller-supplied PCZT signing RNG.
+  Keep vote-tree frontiers on their own tree API rather than Orchard's.
+- Include the SQLite writer reservation and tree-recovery fixes from v5.0.2,
+  and the opt-in Ledger output review from v5.1.0. These changes are already
+  present for integrations upgrading from those versions.
+
+## v5.1.1-rc.3
+
+`zcash_voting` 5.1.1-rc.3 keeps the 5.1.1-rc.2 dependency stack and gates the
+regtest `NetworkUpgrade::Nu7` arm behind the Zakura feature so the LRZ backend
+continues to build against crates.io `zcash_protocol 0.10`.
+
+## v5.1.1-rc.2
+
+`zcash_voting` 5.1.1-rc.2 aligns on the published Zakura cryptography `2.0.0`
+stack and supporting crate releases:
+
+- `zakura-wallet-lib 0.1.0-rc6`
+- `voting-circuits 0.12.2` and `voting-crypto-deps 0.2.4`
+- `imt-tree 0.5.4`, `pir-types 0.6.4`, and `pir-client 0.7.4`
+- `vote-commitment-tree 0.6.3` and `vote-commitment-tree-client 0.8.3`
+
+The Zakura path depends on `zakura-protocol 2.0.0` under the `zcash_protocol`
+import name; the LRZ path keeps crates.io `zcash_protocol 0.10.4`. Spiral
+remains at `valar-spiral-rs 0.5.3-rc.1` with `valar-ypir 0.2.1`.
+
+## v5.1.1-rc.1
+
+`zcash_voting` 5.1.1-rc.1 updates Spiral to `valar-spiral-rs 0.5.3-rc.1` and
+YPIR to published `valar-ypir 0.2.1`.
 
 ## v5.1.0
 

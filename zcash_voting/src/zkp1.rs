@@ -6,7 +6,6 @@ use halo2_proofs::{
     plonk,
     transcript::{Blake2bWrite, Challenge255},
 };
-use incrementalmerkletree_crypto::Hashable;
 use orchard::{
     keys::{Diversifier, FullViewingKey, Scope, SpendValidatingKey},
     note::{ExtractedNoteCommitment, NoteVersion, RandomSeed, Rho},
@@ -20,6 +19,7 @@ use voting_circuits::delegation::{
     build_delegation_bundle, delegation_cached_keys, ImtError, ImtProofData, ImtProvider,
     PrecomputedRandomness, RealNoteInput,
 };
+use voting_crypto_deps::incrementalmerkletree::Hashable;
 use zcash_keys::keys::UnifiedFullViewingKey;
 
 use crate::governance::BUNDLE_NOTE_SLOTS;
@@ -548,7 +548,8 @@ pub(crate) fn observe_build_and_prove_delegation(
 
             // Extract named outputs from the instance.
             let ak: SpendValidatingKey = fvk.clone().into();
-            let rk_bytes: [u8; 32] = (&ak.randomize(&alpha)).into();
+            let rk_bytes: [u8; 32] =
+                (&ak.randomize(&voting_crypto_deps::spend_auth_randomizer(&alpha))).into();
 
             Ok(DelegationProofResult {
                 proof: proof_bytes,
@@ -587,13 +588,13 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
 
-    use incrementalmerkletree_crypto::{Hashable, Level};
     use orchard::{
-        keys::Scope, note::commitment::ExtractedNoteCommitment, note::Rho, tree::MerkleHashOrchard,
+        keys::Scope, note::ExtractedNoteCommitment, note::Rho, tree::MerkleHashOrchard,
         value::NoteValue, NOTE_COMMITMENT_TREE_DEPTH as TEST_TREE_DEPTH,
     };
     use pasta_curves::group::ff::Field;
     use voting_circuits::delegation::SpacedLeafImtProvider;
+    use voting_crypto_deps::incrementalmerkletree::{Hashable, Level};
     use voting_crypto_deps::rand::rngs::OsRng;
     use voting_crypto_deps::rand::Rng;
 
@@ -691,14 +692,14 @@ mod tests {
     }
 
     fn test_viewing_key(network: &Network) -> (String, FullViewingKey) {
+        use voting_crypto_deps::zip32::AccountId;
         use zcash_keys::keys::UnifiedSpendingKey;
-        use zip32::AccountId;
 
         let seed = [0x42u8; 64];
         let account = AccountId::try_from(0u32).unwrap();
         let usk = UnifiedSpendingKey::from_seed(network, &seed, account).unwrap();
         let ufvk = usk.to_unified_full_viewing_key();
-        let ufvk_str = ufvk.encode(network);
+        let ufvk_str = crate::backend::encode_full_viewing_key(&ufvk, network).unwrap();
         let fvk = ufvk.orchard().unwrap().clone();
         (ufvk_str, fvk)
     }
@@ -718,11 +719,12 @@ mod tests {
         address: orchard::Address,
         value: u64,
         version: NoteVersion,
-        rng: &mut impl Rng,
+        rng: &mut (impl Rng + voting_crypto_deps::rand::CryptoRng),
     ) -> orchard::Note {
         loop {
-            let (_, _, dummy_parent) = orchard::Note::dummy(&mut *rng, None, NoteVersion::V2);
-            let rho = Rho::from_nf_old(dummy_parent.nullifier(fvk));
+            let (_, _, dummy_parent) =
+                voting_crypto_deps::dummy_note(&mut *rng, None, NoteVersion::V2);
+            let rho = voting_crypto_deps::rho_from_nullifier(dummy_parent.nullifier(fvk));
             let rseed = random_seed_for_rho(&rho, rng);
             if let Some(note) = Option::<orchard::Note>::from(orchard::Note::from_parts(
                 address,
@@ -859,9 +861,9 @@ mod tests {
     #[test]
     #[ignore]
     fn test_real_delegation_proof() {
+        use voting_crypto_deps::zip32::AccountId;
         use zcash_keys::keys::UnifiedSpendingKey;
         use zcash_protocol::consensus::MAIN_NETWORK;
-        use zip32::AccountId;
 
         println!("=== Real Delegation Proof Test ===");
         println!("Setting up test keys...");
@@ -871,7 +873,7 @@ mod tests {
         let account = AccountId::try_from(0u32).unwrap();
         let usk = UnifiedSpendingKey::from_seed(&MAIN_NETWORK, &seed, account).unwrap();
         let ufvk = usk.to_unified_full_viewing_key();
-        let ufvk_str = ufvk.encode(&MAIN_NETWORK);
+        let ufvk_str = crate::backend::encode_full_viewing_key(&ufvk, &MAIN_NETWORK).unwrap();
         let fvk = ufvk.orchard().unwrap().clone();
 
         // 2. Hotkey (output note recipient)
@@ -898,11 +900,12 @@ mod tests {
         for &v in &note_values {
             // Voting notes are Ironwood/V3: `reconstruct_note` accepts no other
             // version, and `voting-circuits` rejects non-V3 real notes.
-            let (_, _, dummy_parent) = orchard::Note::dummy(&mut rng, None, NoteVersion::V3);
-            let note = orchard::Note::new(
+            let (_, _, dummy_parent) =
+                voting_crypto_deps::dummy_note(&mut rng, None, NoteVersion::V3);
+            let note = voting_crypto_deps::new_note(
                 address,
                 NoteValue::from_raw(v),
-                Rho::from_nf_old(dummy_parent.nullifier(&fvk)),
+                voting_crypto_deps::rho_from_nullifier(dummy_parent.nullifier(&fvk)),
                 NoteVersion::V3,
                 &mut rng,
             );

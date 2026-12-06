@@ -92,11 +92,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.91.0
+      - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.138
+      - name: Check standalone VCT library features
+        run: make check-vct
       - name: Test LRZ VCT crates
         run: |
           cargo nextest run -P ci -p vote-commitment-tree -p vote-commitment-tree-client \
@@ -141,7 +143,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.91.0
+      - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -269,11 +271,11 @@ jobs:
           cargo package -p zcash_voting --list
 
   msrv:
-    name: Rust 1.91
+    name: Rust 1.97
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.91.0
+      - uses: dtolnay/rust-toolchain@1.97.0
       - uses: Swatinem/rust-cache@v2
       - name: Check packages at MSRV
         run: |

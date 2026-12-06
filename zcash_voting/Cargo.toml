@@ -1,8 +1,8 @@
 [package]
 name = "zcash_voting"
-version = "5.1.0"
+version = "5.4.1"
 edition = "2021"
-rust-version = "1.91"
+rust-version = "1.97"
 description = "Client-side library for Zcash shielded voting: ZKP delegation and vote-commitment proofs (Halo 2), ElGamal encryption, governance PCZT construction, Merkle witness generation, and SQLite round-state persistence."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/valargroup/zcash_voting"
@@ -15,7 +15,6 @@ lrz = [
     "voting-circuits/lrz",
     "pir-client/upstream",
     "pir-types/upstream",
-    "imt-tree/upstream",
     "vote-commitment-tree/lrz",
     "vote-commitment-tree-client/lrz",
     "zcash_client_backend/orchard",
@@ -33,15 +32,16 @@ lrz = [
     "pczt/zip-233",
     "zcash_client_sqlite/orchard",
     "zcash_client_sqlite/zip-233",
+    "dep:lrz_zcash_protocol",
 ]
 zakura = [
     "voting-crypto-deps/default",
     "voting-circuits/default",
     "pir-client/zakura",
     "pir-types/zakura",
-    "imt-tree/zakura",
     "vote-commitment-tree/zakura",
     "vote-commitment-tree-client/zakura",
+    "dep:zcash_protocol",
 ]
 test-fixtures = []
 
@@ -61,11 +61,10 @@ prost = "0.14"
 sha2 = "0.10"
 ed25519-dalek = "2"
 
-pir-client = { version = "=0.7.3", default-features = false }
-pir-types = { version = "=0.6.3", default-features = false }
-valar-spiral-rs = { version = "=0.5.2", default-features = false }
-valar-ypir = { version = "=0.2.0", default-features = false }
-imt-tree = { version = "=0.5.3", default-features = false }
+pir-client = { version = "=0.10.0", default-features = false }
+pir-types = { version = "=0.9.0", default-features = false }
+# Select the shared-Spiral release accepted by pir-client's broader range.
+valar-ypir = { version = "=0.2.1", default-features = false }
 
 bytes = "1"
 http = "1"
@@ -76,10 +75,11 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "
 tower-service = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
-tonic = { version = "0.14", features = ["channel", "tls-webpki-roots", "tls-ring"] }
+# lightwalletd requires a gRPC client, without Tonic's default server/router.
+tonic = { version = "0.14", default-features = false, features = ["codegen", "channel", "tls-webpki-roots", "tls-ring"] }
 
-vote-commitment-tree = { path = "../vote-commitment-tree", version = "=0.6.2", default-features = false }
-vote-commitment-tree-client = { path = "../vote-commitment-tree-client", version = "=0.8.2", default-features = false, features = ["http"] }
+vote-commitment-tree = { path = "../vote-commitment-tree", version = "=0.9.0", default-features = false }
+vote-commitment-tree-client = { path = "../vote-commitment-tree-client", version = "=0.11.0", default-features = false, features = ["http"] }
 
 rusqlite = { version = "0.37", features = ["bundled"] }
 
@@ -91,14 +91,14 @@ subtle = "2.6"
 voting-circuits = { workspace = true }
 nonempty = "0.11"
 zip32 = "0.3"
-incrementalmerkletree = { version = "0.8", features = ["legacy-api"] }
-incrementalmerkletree_crypto = { package = "incrementalmerkletree", version = "0.9", features = ["legacy-api"] }
 
-zcash_protocol = { workspace = true }
-# The zakura-wallet-lib facade bundled zcash_client_sqlite into its `lrz`
-# feature with no way to opt out, and the ZSA branch does not keep that crate
-# building. zkool supplies notes and witnesses itself, so the wallet-database
-# path is dead weight here; depend on the rest directly instead.
+zcash_protocol = { workspace = true, optional = true }
+lrz_zcash_protocol = { workspace = true, optional = true }
+# Upstream reaches the wallet crates through the zakura-wallet-lib facade. Its
+# `lrz` feature bundles zcash_client_sqlite with no way to opt out and targets
+# the mainline librustzcash line, not the ZSA branch zkool builds against.
+# zkool supplies notes and witnesses itself, so this fork names the
+# librustzcash crates directly and drops the facade.
 zcash_client_backend = { version = "0.25", default-features = false }
 zcash_keys = { version = "0.17", default-features = false }
 zcash_primitives = { version = "0.31", default-features = false }
@@ -107,7 +107,7 @@ pczt = { version = "0.10" }
 # Kept in the build rather than gated out. The ZSA branch's copy failed to
 # compile only because `zip-233` was off here while zcash_primitives had it on
 # (the cfg on TransactionData::from_parts's zip233_amount is evaluated in each
-# crate separately, so the arities disagreed). Enabling it below fixes that.
+# crate separately, so the arities disagreed). Enabling it above fixes that.
 zcash_client_sqlite = { version = "0.23", default-features = false }
 uuid = "1.23.1"
 

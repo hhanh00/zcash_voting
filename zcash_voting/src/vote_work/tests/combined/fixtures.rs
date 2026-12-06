@@ -38,10 +38,15 @@ pub(super) fn database() -> (Arc<round::VotingDb>, Arc<Driver>) {
     use crate::backend::zcash_keys::keys::UnifiedSpendingKey;
     let executor = executor_ready_to_cast("wallet").0;
     let db = executor.database();
-    let key = UnifiedSpendingKey::from_seed(&Network::Regtest, &[0x42; 64], zip32::AccountId::ZERO)
-        .unwrap();
+    let key = UnifiedSpendingKey::from_seed(
+        &Network::Regtest,
+        &[0x42; 64],
+        voting_crypto_deps::zip32::AccountId::ZERO,
+    )
+    .unwrap();
     let alpha = pallas::Scalar::from(7);
-    let randomized = SpendAuthorizingKey::from(key.orchard()).randomize(&alpha);
+    let randomized = SpendAuthorizingKey::from(key.orchard())
+        .randomize(&voting_crypto_deps::spend_auth_randomizer(&alpha));
     let rk: [u8; 32] = (&VerificationKey::<SpendAuth>::from(&randomized)).into();
     let signature = randomized.sign(voting_crypto_deps::rand::rngs::OsRng, &[0x49; 32]);
     {

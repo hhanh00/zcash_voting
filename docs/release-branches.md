@@ -11,8 +11,38 @@ The currently supported maintenance lines are:
 
 - `release/v3.x`, selected by `A:backport/v3.x`;
 - `release/v4.0.x`, selected by `A:backport/v4.0.x`;
-- `release/v5.0.x`, selected by `A:backport/v5.0.x`; and
-- `release/v5.1.x`, selected by `A:backport/v5.1.x`.
+- `release/v5.0.x`, selected by `A:backport/v5.0.x`;
+- `release/v5.1.x`, selected by `A:backport/v5.1.x`;
+- `release/v5.2.x`, selected by `A:backport/v5.2.x`;
+- `release/v5.3.x`, selected by `A:backport/v5.3.x`; and
+- `release/v5.4.x`, selected by `A:backport/v5.4.x`.
+
+The 5.1.x line retains its existing dependency family for compatibility.
+The 5.2.x line introduces the coordinated Zakura Common and LRZ wallet
+dependency changes. It started at `5.2.0-rc.1` with Common v3, moved to
+Common 4.0.0 at `5.2.0-rc.2`, and ships that stack as stable `5.2.0`. Moving
+from rc.1 changes the public type family again. This is an explicit opt-in upgrade despite
+its minor version number: public dependency types and the MSRV change.
+LRZ clients must validate their integration, including existing wallet databases,
+before adopting it. See [the migration guide](migrating-to-common-v3.md).
+Do not backport this dependency upgrade to 5.1.x.
+
+The 5.3.x line moves the wallet facade to `zakura-wallet-lib 0.1.0-rc9.6`. Its
+`lrz` backend requires the stable upstream wallet releases, and its Zakura
+backend requires `zakura-client-backend` and `zakura-client-sqlite`
+`0.1.0-rc9.6`, whose APIs and wallet database migrations differ from the
+rc9.2 releases that 5.2.x's facade was built against. Zakura clients opt in by moving those packages
+together. Staying on 5.2.x keeps the rc9.2 facade but not, by itself, earlier
+wallet crates, because the facade's pre-release requirements accept rc9.6.
+See [Migrating from 5.2 to 5.3](migrating-to-5.3.md). Do not backport this
+upgrade to 5.2.x.
+
+The 5.4.x line moves the default backend to Zakura Common 5.4.0 and the wallet
+facade to `zakura-wallet-lib 0.1.0-rc9.8`. Default-backend public types change
+family, so this is an explicit opt-in upgrade despite its minor version number.
+The `lrz` backend and the voting wire formats are unchanged. See
+[Migrating from 5.3 to 5.4](migrating-to-5.4.md). Do not backport this upgrade
+to 5.3.x.
 
 Cut a maintenance branch from the chosen release commit before the first release
 candidate on that line. Every release tag for the line should be reachable from

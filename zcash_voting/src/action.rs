@@ -17,16 +17,16 @@ use orchard::pczt::Zip32Derivation;
 use orchard::value::NoteValue;
 use orchard::Address;
 use voting_circuits::delegation::synthetic_padding_note_parts;
-use zcash_keys::address::UnifiedAddress;
+use voting_crypto_deps::zip32::Scope;
 use zcash_primitives::transaction::builder::PcztParts;
 use zcash_primitives::transaction::TxVersion;
 use zcash_protocol::consensus::{
     BlockHeight, BranchId, Network as ConsensusNetwork, NetworkConstants, Parameters,
 };
-use zip32::Scope;
 
 use crate::governance::{self, BUNDLE_NOTE_SLOTS};
 use crate::shielded_protocol::VotingShieldedProtocol;
+use crate::tx1::TX1_CONSENSUS_BRANCH_ID;
 use crate::types::{
     validate_notes, validate_round_params, GovernancePczt, Network as VotingNetwork, NoteInfo,
     VotingError, VotingRoundParams,
@@ -348,7 +348,9 @@ fn validate_consensus_branch_id(
 /// - `network`: network that owns the persisted voting round snapshot.
 /// - `fvk_bytes`: 96-byte orchard FullViewingKey (ak[32] || nk[32] || rivk[32])
 /// - `hotkey_raw_address`: 43-byte hotkey raw orchard address
-/// - `consensus_branch_id`: network consensus branch ID active at the snapshot height.
+/// - `consensus_branch_id`: network consensus branch ID active at the snapshot
+///   height. It selects note eligibility only. The PCZT itself always uses
+///   [`TX1_CONSENSUS_BRANCH_ID`].
 /// - `coin_type`: BIP-44 coin type (133 for mainnet, 1 for testnet/regtest)
 /// - `seed_fingerprint`: 32-byte ZIP-32 seed fingerprint (Keystone needs this to
 ///   identify which seed to derive the spending key from)
@@ -592,10 +594,9 @@ pub(crate) fn build_governance_pczt(
     // Use Creator::build_from_parts to construct the PCZT with the selected
     // Orchard or Ironwood bundle, matching the wallet transaction builder path.
     let consensus_network = consensus_network_for_voting_network(network);
-    let hotkey_user_address =
-        UnifiedAddress::from_receivers(Some(hotkey_addr.clone()), None, None, None, None)
-            .expect("an Orchard receiver forms a valid Unified Address")
-            .encode(&consensus_network);
+    let hotkey_user_address = crate::backend::orchard_unified_address(hotkey_addr.clone())
+        .expect("an Orchard receiver forms a valid Unified Address")
+        .encode(&consensus_network);
 
     for _ in 0..MAX_PCZT_LAYOUT_ATTEMPTS {
         // TX1 is V6-only and is never proved or broadcast, so its unused anchor
@@ -664,7 +665,7 @@ pub(crate) fn build_governance_pczt(
             .ok_or_else(|| VotingError::Internal {
                 message: "PCZT spend missing alpha".to_string(),
             })?;
-        let alpha_bytes: [u8; 32] = alpha.to_repr();
+        let alpha_bytes: [u8; 32] = crate::backend::spend_auth_randomizer_bytes(&alpha);
         let rseed_signed_from_pczt =
             governance_action
                 .spend()
@@ -717,10 +718,12 @@ pub(crate) fn build_governance_pczt(
         let ironwood_bundle = Some(pczt_bundle);
         let orchard_bundle = None;
 
+        // The snapshot branch only selects note eligibility above. TX1 signs
+        // under the fixed profile that vote-chain verifiers reconstruct.
         let parts = PcztParts {
             params: consensus_network,
-            version: TxVersion::suggested_for_branch(branch_id),
-            consensus_branch_id: branch_id,
+            version: TxVersion::suggested_for_branch(TX1_CONSENSUS_BRANCH_ID),
+            consensus_branch_id: TX1_CONSENSUS_BRANCH_ID,
             // Keystone's determine_lock_time returns global.lock_time() for shielded-only PCZTs
             // (no transparent inputs). Without a lock_time, it returns None → error.
             lock_time: 0,
@@ -739,11 +742,17 @@ pub(crate) fn build_governance_pczt(
         })?;
 
         // Run IO Finalizer so the Signer (Keystone) can compute the sighash.
-        let (pczt, _) = pczt::roles::io_finalizer::IoFinalizer::new(pczt)
+        let finalizer = pczt::roles::io_finalizer::IoFinalizer::new(pczt);
+        #[cfg(feature = "zakura")]
+        let finalized = finalizer.finalize_io();
+        #[cfg(feature = "lrz")]
+        // The ZSA librustzcash line also returns the sighash; only the PCZT is kept.
+        let finalized = finalizer
             .finalize_io(voting_crypto_deps::rand::rngs::OsRng)
-            .map_err(|e| VotingError::Internal {
-                message: format!("IoFinalizer::finalize_io failed: {:?}", e),
-            })?;
+            .map(|(pczt, _)| pczt);
+        let pczt = finalized.map_err(|e| VotingError::Internal {
+            message: format!("IoFinalizer::finalize_io failed: {:?}", e),
+        })?;
 
         let pczt_bytes = pczt.serialize().map_err(|e| VotingError::Internal {
             message: format!("PCZT serialization failed: {:?}", e),
@@ -910,6 +919,8 @@ pub fn extract_spend_auth_sig(
 mod tests {
     #[path = "output_recovery.rs"]
     mod output_recovery;
+    #[path = "tx1_profile.rs"]
+    mod tx1_profile;
 
     use super::*;
     use orchard::{
@@ -920,7 +931,7 @@ mod tests {
         value::ValueCommitment,
         Action,
     };
-    use zcash_note_encryption::try_output_recovery_with_ovk;
+    use voting_crypto_deps::zcash_note_encryption::try_output_recovery_with_ovk;
 
     fn mock_note() -> NoteInfo {
         NoteInfo {
@@ -1135,7 +1146,7 @@ mod tests {
         let hotkey_addr = Address::from_raw_address_bytes(&hotkey_raw)
             .into_option()
             .expect("mock hotkey address is valid");
-        let expected_user_address = UnifiedAddress::from_receivers(Some(hotkey_addr), None, None)
+        let expected_user_address = crate::backend::orchard_unified_address(hotkey_addr)
             .expect("an Orchard receiver forms a valid Unified Address")
             .encode(&consensus_network_for_voting_network(
                 VotingNetwork::Regtest,

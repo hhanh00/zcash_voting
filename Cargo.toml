@@ -17,9 +17,12 @@ default-members = [
 resolver = "2"
 
 [workspace.dependencies]
-voting-circuits = { version = "=0.12.1", default-features = false }
-voting-crypto-deps = { version = "=0.2.3", default-features = false }
-zcash_protocol = { version = "0.11" }
+voting-circuits = { version = "=0.15.0", default-features = false }
+voting-crypto-deps = { version = "=0.5.0", default-features = false }
+# Zakura publishes protocol as `zakura-protocol` with lib name `zcash_protocol`.
+# Packages select one of these through the `zakura` / `lrz` features.
+zcash_protocol = { version = "=5.4.0", package = "zakura-protocol", default-features = false }
+lrz_zcash_protocol = { version = "0.11", package = "zcash_protocol" }
 
 [profile.test.package.imt-tree]
 opt-level = 3
@@ -61,5 +64,5 @@ zcash_spec = { git = "https://github.com/zcash-shielded-assets/zcash_spec", rev 
 halo2_gadgets = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
 halo2_proofs = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
 halo2_poseidon = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
-voting-circuits = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "f117ad8eb502385aec46d94585aae55be059c342" }
-voting-crypto-deps = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "f117ad8eb502385aec46d94585aae55be059c342" }
+voting-circuits = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "ebb6747aaebae9baf5aff363f96a7739fa2ba24b" }
+voting-crypto-deps = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "ebb6747aaebae9baf5aff363f96a7739fa2ba24b" }

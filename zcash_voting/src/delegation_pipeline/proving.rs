@@ -442,6 +442,74 @@ impl<S: DelegationNoteSource> DelegationPipeline<S> {
         )
     }
 
+    /// Rebuild an unsigned request once after the account-verified Ledger returned
+    /// 0x6a80 on the Ironwood transaction-data instruction (0x58), before signing.
+    /// The host must supply the hash from that attempt. A changed request,
+    /// stored signature, submission, or previous device-triggered repair refuses the write.
+    /// A late response leaves a pruned bundle or cleared round absent.
+    pub fn recover_rejected_ledger_request(
+        &self,
+        bundle_index: u32,
+        rejected_hash: &[u8; 32],
+    ) -> Result<KeystoneSigningRequest, VotingError> {
+        if !self.ledger_output_review {
+            return Err(VotingError::InvalidInput {
+                message: "Ledger output review is required".into(),
+            });
+        }
+
+        // A late device response must never initialize a cleared round, replan
+        // skipped bundles, or warm witnesses. Only the replacement may write.
+        let db = self.scoped_voting_db()?;
+        db.validate_stored_round(self.network(), &self.lwd.round_params)?;
+        let round_id = self.round_id();
+        crate::round::validate_bundle_index(db.get_bundle_count(round_id)?, bundle_index, "saved")?;
+
+        // The host's note source stands in for upstream's wallet read here, as
+        // in `execute_prepare`. It reads host storage only; nothing is written
+        // to the voting database before the replacement request.
+        let round_note_infos: Vec<NoteInfo> = self
+            .source
+            .notes_and_witnesses(self.snapshot_height())?
+            .into_iter()
+            .map(|note| note.info)
+            .collect();
+        let delegation_keys = DelegationKeys::with_voting_hotkey(
+            self.identity.fvk_bytes.clone(),
+            self.hotkey()?,
+            self.identity.seed_fingerprint,
+            self.identity.account_index,
+            self.lwd.resolved_round_name.clone(),
+        )?;
+        let policy = db.effective_bundle_policy(round_id, self.bundle_policy)?;
+        let plan =
+            db.effective_round_bundle_plan_for_notes(round_id, &round_note_infos, policy)?;
+        let layout = plan.persisted_layout();
+        let notes = plan
+            .plan
+            .bundles
+            .into_iter()
+            .nth(bundle_index as usize)
+            .ok_or_else(|| VotingError::InvalidInput {
+                message: format!(
+                    "saved delegation bundle {bundle_index} is missing from the wallet plan"
+                ),
+            })?;
+        let prepared = PreparedDelegationBundle {
+            round_id: round_id.to_owned(),
+            round_params: self.lwd.round_params.clone(),
+            bundle_index,
+            layout,
+            bundle_note_infos: notes,
+            delegation_keys: delegation_keys.with_ledger_output_review(),
+            branch_id_provider: self.lwd.branch_id_provider.clone(),
+            anchor_tree_state_bytes: self.lwd.anchor_tree_state_bytes.clone(),
+            network: self.network(),
+            round_name: self.lwd.resolved_round_name.clone(),
+        };
+        crate::delegate::keystone::after_ledger_rejection(&prepared, db, rejected_hash)
+    }
+
     /// Proves and signs one bundle, blocking the current thread.
     ///
     /// Emits the full progress sequence: `SelectingNotes`, the PCZT and

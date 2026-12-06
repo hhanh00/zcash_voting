@@ -18,7 +18,7 @@ VCT_PACKAGES  := -p vote-commitment-tree -p vote-commitment-tree-client
 # runs the whole suite without failing fast.
 NEXTEST_PROFILE ?= agent
 
-.PHONY: help check test test-lrz test-vct doc-test proofs msrv fmt clippy \
+.PHONY: help check test test-lrz check-vct test-vct doc-test proofs msrv fmt clippy \
 	recovery-conformance-check recovery-conformance recovery-conformance-crash \
 	recovery-conformance-stalls recovery-conformance-fleet \
 	stage-bench-check stage-bench-worker stage-bench stage-bench-unit
@@ -45,6 +45,15 @@ test-lrz: ## Run the LRZ Ironwood / NU6.3 test suite
 		cargo nextest run -P $(NEXTEST_PROFILE) $(APP_PACKAGES) \
 		--all-targets --no-default-features --features lrz --locked
 
+# Library-only checks keep the circuit dev-dependency from enabling the full
+# crypto family and hiding missing features in the standalone tree libraries.
+check-vct: ## Type-check standalone tree libraries on both backends
+	@CARGO_TARGET_DIR="$(VCT_TARGET_DIR)" \
+		cargo check $(VCT_PACKAGES) --lib --no-default-features \
+		--features vote-commitment-tree/lrz,vote-commitment-tree-client/lrz --locked
+	@CARGO_TARGET_DIR="$(VCT_TARGET_DIR)" \
+		cargo check $(VCT_PACKAGES) --lib --locked
+
 test-vct: ## Run the vote-commitment-tree crates on both backends
 	@CARGO_TARGET_DIR="$(VCT_TARGET_DIR)" \
 		cargo nextest run -P $(NEXTEST_PROFILE) $(VCT_PACKAGES) \
@@ -63,14 +72,14 @@ proofs: ## Run the #[ignore] Halo2 proof tests (release only; slow)
 		cargo nextest run -P $(NEXTEST_PROFILE) --release -p zcash_voting \
 		--no-default-features --features lrz --locked --run-ignored ignored-only
 
-msrv: ## Check every package at the 1.91 MSRV
+msrv: ## Check every package at the 1.97 MSRV
 	@CARGO_TARGET_DIR="$(ZAKURA_TARGET_DIR)/msrv" \
-		cargo +1.91.0 check $(APP_PACKAGES) --all-targets --features test-fixtures --locked
+		cargo +1.97.0 check $(APP_PACKAGES) --all-targets --features test-fixtures --locked
 	@CARGO_TARGET_DIR="$(LRZ_TARGET_DIR)/msrv" \
-		cargo +1.91.0 check $(APP_PACKAGES) --all-targets \
+		cargo +1.97.0 check $(APP_PACKAGES) --all-targets \
 		--no-default-features --features lrz --locked
 	@CARGO_TARGET_DIR="$(VCT_TARGET_DIR)/msrv" \
-		cargo +1.91.0 check $(VCT_PACKAGES) --all-targets \
+		cargo +1.97.0 check $(VCT_PACKAGES) --all-targets \
 		--features vote-commitment-tree-client/cli --locked
 
 FMT_FLAGS ?= --check

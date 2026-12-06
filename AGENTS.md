@@ -28,6 +28,7 @@ Use the `make` targets. They are the only supported entry points:
 | Command | When |
 | --- | --- |
 | `make test-lrz` | Only for changes to LRZ-gated code, backend feature wiring, or `Cargo.toml` feature definitions. |
+| `make check-vct` | Check tree library features without circuit dev-dependencies. |
 | `make test-vct` | Only for changes under `vote-commitment-tree/` or `vote-commitment-tree-client/`. |
 | `make doc-test` | Only when doc comments containing examples changed. |
 | `make msrv` | Only when adding a dependency or using a newer language feature. |
@@ -119,7 +120,8 @@ wholesale as a side effect of an unrelated change.
 
 `main` is the development line for the next release. Shipped release series are
 maintained on release branches. The supported lines are currently
-`release/v3.x`, `release/v4.0.x`, `release/v5.0.x`, and `release/v5.1.x`.
+`release/v3.x`, `release/v4.0.x`, `release/v5.0.x`, `release/v5.1.x`,
+`release/v5.2.x`, `release/v5.3.x`, and `release/v5.4.x`.
 V3 retains its historical branch name, while new lines use `release/vMAJOR.MINOR.x`.
 
 Do not push a fix directly to a maintenance branch. Land it on `main` first,

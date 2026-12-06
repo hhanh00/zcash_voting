@@ -1239,6 +1239,25 @@ impl VotingDb {
         keys: &DelegationKeys,
         consensus_branch_id: u32,
     ) -> Result<GovernancePczt, VotingError> {
+        self.build_or_repair_governance_pczt(
+            round_id,
+            bundle_index,
+            notes,
+            keys,
+            consensus_branch_id,
+            None,
+        )
+    }
+
+    pub(crate) fn build_or_repair_governance_pczt(
+        &self,
+        round_id: &str,
+        bundle_index: u32,
+        notes: &[NoteInfo],
+        keys: &DelegationKeys,
+        consensus_branch_id: u32,
+        repair: Option<crate::delegate::keystone::LedgerRepair<'_>>,
+    ) -> Result<GovernancePczt, VotingError> {
         let wallet_id = self.wallet_id();
         // Every setup writer takes its bundle's lifecycle gate before
         // inspecting the binding and keeps it through persistence. The shared
@@ -1262,13 +1281,21 @@ impl VotingDb {
         // this call carries. Nothing is discarded yet: the replacement takes
         // real time to build, and a discard committed ahead of it would leave
         // the bundle with neither its old setup nor a new one.
-        let rebuild =
-            self.setup_target_needs_rebuild(round_id, bundle_index, &params, stored_network, keys)?;
+        let rebuild = repair.is_some()
+            || self.setup_target_needs_rebuild(
+                round_id,
+                bundle_index,
+                &params,
+                stored_network,
+                keys,
+            )?;
         // A rebuild cannot reuse the stored padded secrets: they belong to the
         // target the wallet can no longer reproduce. They are sampled in memory
         // here and reach the database only with the replacement, so a failure
         // anywhere below leaves the stored setup exactly as it was.
-        let padded_note_secrets = if rebuild {
+        let padded_note_secrets = if repair.is_some() {
+            queries::load_padded_note_secrets(&self.conn(), round_id, &wallet_id, bundle_index)?
+        } else if rebuild {
             crate::action::sample_padded_note_secrets(notes.len())?
         } else {
             self.ensure_padded_secrets(round_id, bundle_index, notes)?
@@ -1296,6 +1323,19 @@ impl VotingDb {
             .ok_or_else(|| VotingError::InvalidInput {
                 message: "total note weight overflows u64".to_string(),
             })?;
+        if repair.is_some() {
+            let memo = crate::delegate::ledger_display_memo(&keys.round_name, total_note_value);
+            if !crate::delegate::keystone::ledger_can_review(
+                &result.pczt_bytes,
+                result.action_index,
+                keys,
+                &memo,
+            )? {
+                return Err(VotingError::Internal {
+                    message: "replacement delegation cannot be reviewed on Ledger".into(),
+                });
+            }
+        }
         // Persist delegation data plus the PCZT-derived signing fields. A
         // rebuild exchanges the old setup for this one in a single
         // transaction; a first setup has nothing to exchange.
@@ -1306,6 +1346,7 @@ impl VotingDb {
                 round_id,
                 &wallet_id,
                 bundle_index,
+                repair,
                 &result.van_comm_rand,
                 &result.dummy_nullifiers,
                 &result.rho_signed,
@@ -1601,6 +1642,9 @@ impl VotingDb {
 
     /// Cache-check, fetch, validate, and persist against `served_root`, with
     /// the network fetch abstracted so tests can supply proofs directly.
+    ///
+    /// Missing proofs are fetched [`PIR_FETCH_CHUNK`] at a time under
+    /// [`PIR_FETCH_GATE`].
     fn precompute_pir_proof_cache_inner(
         &self,
         wallet_id: &str,
@@ -1608,7 +1652,7 @@ impl VotingDb {
         extra_nullifiers: &[Vec<u8>],
         network: Network,
         served_root: pallas::Base,
-        fetch: impl FnOnce(&[pallas::Base]) -> Result<Vec<pir_client::ImtProofData>, VotingError>,
+        mut fetch: impl FnMut(&[pallas::Base]) -> Result<Vec<pir_client::ImtProofData>, VotingError>,
     ) -> Result<PirCachePrecomputeResult, VotingError> {
         let targets = pir_cache_nullifier_targets(notes, extra_nullifiers)?;
         let served_root_bytes = served_root.to_repr().to_vec();
@@ -1662,22 +1706,44 @@ impl VotingDb {
             });
         }
 
-        let missing_nullifiers: Vec<_> = missing.iter().map(|(_, nf)| *nf).collect();
-        let fetched_proofs = fetch(&missing_nullifiers)?;
-        if fetched_proofs.len() != missing_nullifiers.len() {
-            return Err(VotingError::Internal {
-                message: format!(
-                    "PIR returned {} proofs for {} nullifiers",
-                    fetched_proofs.len(),
-                    missing_nullifiers.len()
-                ),
-            });
+        // Every chunk is sent even after a failure, and nothing is saved unless
+        // all of them succeed. Which queries fail can depend on the wallet's
+        // nullifiers, so stopping early or keeping partial progress would let
+        // the server read that from how many queries it sees now or on a
+        // retry. `pir-client` keeps the same rule inside one call.
+        let mut first_error = None;
+        let mut fetched_proofs = Vec::with_capacity(missing.len());
+        for chunk in missing.chunks(PIR_FETCH_CHUNK) {
+            let chunk_nullifiers: Vec<_> = chunk.iter().map(|(_, nf)| *nf).collect();
+            let fetched = {
+                let _gate = PIR_FETCH_GATE
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                fetch(&chunk_nullifiers)
+            };
+            match fetched {
+                Ok(proofs) if proofs.len() == chunk_nullifiers.len() => {
+                    fetched_proofs.extend(proofs);
+                }
+                Ok(proofs) => {
+                    first_error.get_or_insert(VotingError::Internal {
+                        message: format!(
+                            "PIR returned {} proofs for {} nullifiers",
+                            proofs.len(),
+                            chunk_nullifiers.len()
+                        ),
+                    });
+                }
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
         }
-        for (proof, nf) in fetched_proofs
-            .iter()
-            .zip(missing_nullifiers.iter().copied())
-        {
-            crate::zkp1::validate_pir_proof(proof, nf, served_root)?;
+        if let Some(error) = first_error {
+            return Err(error);
+        }
+        for (proof, (_, nf)) in fetched_proofs.iter().zip(missing.iter()) {
+            crate::zkp1::validate_pir_proof(proof, *nf, served_root)?;
         }
 
         let conn = self.conn();
@@ -3336,9 +3402,29 @@ fn check_text_conflict(
     Ok(())
 }
 
+/// Most PIR queries one fetch sends at once.
+///
+/// One bundle's note slots, so an uncached bundle goes out in a single fetch.
+/// Each tier-1 query uploads about 1.6 MB, and every query in flight shares
+/// the wallet's uplink. Five is about 8 MB, which a link of about 1.1 Mbps can
+/// upload inside one request's 60-second budget.
+const PIR_FETCH_CHUNK: usize = BUNDLE_NOTE_SLOTS;
+
+/// Admits one PIR fetch at a time in this process.
+///
+/// Bundles prepare concurrently and each opens its own PIR session, so without
+/// this the [`PIR_FETCH_CHUNK`] bound would multiply by the number of bundles
+/// in flight. It is held only around the network fetch, never together with
+/// the database lock.
+static PIR_FETCH_GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 #[path = "operations/tests/pir_wallet_scope.rs"]
 mod pir_wallet_scope_tests;
+
+#[cfg(test)]
+#[path = "operations/tests/pir_fetch_chunks.rs"]
+mod pir_fetch_chunks_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3482,15 +3568,15 @@ mod tests {
             keys::{SpendAuthorizingKey, SpendingKey},
             primitives::redpallas::{SpendAuth, VerificationKey},
         };
+        use voting_crypto_deps::zip32::AccountId;
         use zcash_keys::keys::UnifiedSpendingKey;
         use zcash_protocol::consensus::TEST_NETWORK;
-        use zip32::AccountId;
 
         let account = AccountId::try_from(account_index).unwrap();
         let usk = UnifiedSpendingKey::from_seed(&TEST_NETWORK, seed, account).unwrap();
-        let sk: SpendingKey = *usk.orchard();
+        let sk: SpendingKey = usk.orchard().to_owned();
         let ask = SpendAuthorizingKey::from(&sk);
-        let rsk = ask.randomize(alpha);
+        let rsk = ask.randomize(&voting_crypto_deps::spend_auth_randomizer(alpha));
         let rk: [u8; 32] = (&VerificationKey::<SpendAuth>::from(&rsk)).into();
         let mut rng = voting_crypto_deps::rand::rngs::OsRng;
         let sig = rsk.sign(&mut rng, sighash);
@@ -3500,8 +3586,8 @@ mod tests {
 
     fn sign_delegation_request(seed: &[u8], request: &DelegationSigningRequest) -> [u8; 64] {
         use orchard::keys::SpendAuthorizingKey;
+        use voting_crypto_deps::zip32::{fingerprint::SeedFingerprint, AccountId};
         use zcash_keys::keys::UnifiedSpendingKey;
-        use zip32::{fingerprint::SeedFingerprint, AccountId};
 
         let seed_fingerprint = SeedFingerprint::from_seed(seed)
             .expect("test seed length is valid")
@@ -3509,11 +3595,11 @@ mod tests {
         assert_eq!(seed_fingerprint, request.seed_fingerprint);
         let account = AccountId::try_from(request.account_index).unwrap();
         let usk = UnifiedSpendingKey::from_seed(&request.network, seed, account).unwrap();
-        let sk = *usk.orchard();
+        let sk = usk.orchard().to_owned();
         let ask = SpendAuthorizingKey::from(&sk);
         let alpha = Option::<pallas::Scalar>::from(pallas::Scalar::from_repr(request.alpha))
             .expect("test stores a valid alpha scalar");
-        let rsk = ask.randomize(&alpha);
+        let rsk = ask.randomize(&voting_crypto_deps::spend_auth_randomizer(&alpha));
         let mut rng = voting_crypto_deps::rand::rngs::OsRng;
         let sig = rsk.sign(&mut rng, &request.sighash);
 
@@ -3836,8 +3922,8 @@ mod tests {
     }
 
     fn valid_tree_witness(position: u64, leaf: orchard::tree::MerkleHashOrchard) -> WitnessData {
-        use incrementalmerkletree::{Hashable, Level};
         use orchard::tree::MerkleHashOrchard;
+        use voting_crypto_deps::incrementalmerkletree::{Hashable, Level};
 
         let mut current = leaf;
         let mut auth_path = Vec::with_capacity(32);
@@ -3869,8 +3955,8 @@ mod tests {
     }
 
     fn valid_empty_tree_witness(position: u64) -> WitnessData {
-        use incrementalmerkletree::Hashable;
         use orchard::tree::MerkleHashOrchard;
+        use voting_crypto_deps::incrementalmerkletree::Hashable;
 
         valid_tree_witness(position, MerkleHashOrchard::empty_leaf())
     }
@@ -4117,13 +4203,10 @@ mod tests {
 
     #[test]
     fn test_padded_pir_nullifiers_match_persisted_dummy_nullifiers() {
-        use orchard::{
-            note::{NoteVersion, Rho},
-            value::NoteValue,
-        };
+        use orchard::{note::NoteVersion, value::NoteValue};
         use voting_crypto_deps::rand::rngs::OsRng;
+        use voting_crypto_deps::zip32::{AccountId, Scope};
         use zcash_keys::keys::UnifiedSpendingKey;
-        use zip32::{AccountId, Scope};
 
         let seed = [0x42u8; 32];
         let account = AccountId::try_from(0u32).unwrap();
@@ -4133,11 +4216,11 @@ mod tests {
         let address = fvk.address_at(0u32, Scope::External);
 
         let mut rng = OsRng;
-        let (_, _, parent_note) = orchard::Note::dummy(&mut rng, None, NoteVersion::V3);
-        let note = orchard::Note::new(
+        let (_, _, parent_note) = voting_crypto_deps::dummy_note(&mut rng, None, NoteVersion::V3);
+        let note = voting_crypto_deps::new_note(
             address,
             NoteValue::from_raw(13_000_000),
-            Rho::from_nf_old(parent_note.nullifier(&fvk)),
+            voting_crypto_deps::rho_from_nullifier(parent_note.nullifier(&fvk)),
             NoteVersion::V3,
             &mut rng,
         );
@@ -4200,15 +4283,12 @@ mod tests {
 
     #[test]
     fn test_padded_secret_warmup_reuses_cached_pir_proofs_without_pczt() {
-        use orchard::{
-            note::{NoteVersion, Rho},
-            value::NoteValue,
-        };
+        use orchard::{note::NoteVersion, value::NoteValue};
         use voting_circuits::delegation::ImtProvider;
         use voting_crypto_deps::rand::rngs::OsRng;
+        use voting_crypto_deps::zip32::{AccountId, Scope};
         use zcash_keys::keys::UnifiedSpendingKey;
         use zcash_protocol::consensus::TEST_NETWORK;
-        use zip32::{AccountId, Scope};
 
         let seed = [0x42u8; 32];
         let account = AccountId::try_from(0u32).unwrap();
@@ -4220,12 +4300,13 @@ mod tests {
         let mut rng = OsRng;
         let mut notes = Vec::new();
         for position in 0..BUNDLE_NOTE_SLOTS {
-            let (_, _, parent_note) = orchard::Note::dummy(&mut rng, None, NoteVersion::V2);
+            let (_, _, parent_note) =
+                voting_crypto_deps::dummy_note(&mut rng, None, NoteVersion::V2);
             // Voting notes are Ironwood/V3; `from_orchard_note` rejects V2.
-            let note = orchard::Note::new(
+            let note = voting_crypto_deps::new_note(
                 address,
                 NoteValue::from_raw(13_000_000),
-                Rho::from_nf_old(parent_note.nullifier(&fvk)),
+                voting_crypto_deps::rho_from_nullifier(parent_note.nullifier(&fvk)),
                 NoteVersion::V3,
                 &mut rng,
             );
@@ -7094,13 +7175,10 @@ mod tests {
 
     #[test]
     fn test_delegation_signing_request_signature_path_submits() {
-        use orchard::{
-            note::{NoteVersion, Rho},
-            value::NoteValue,
-        };
+        use orchard::{note::NoteVersion, value::NoteValue};
         use voting_crypto_deps::rand::rngs::OsRng;
+        use voting_crypto_deps::zip32::{fingerprint::SeedFingerprint, AccountId, Scope};
         use zcash_keys::keys::UnifiedSpendingKey;
-        use zip32::{fingerprint::SeedFingerprint, AccountId, Scope};
 
         struct StaticBranchId(u32);
 
@@ -7122,11 +7200,11 @@ mod tests {
         let fvk = ufvk.orchard().unwrap().clone();
         let address = fvk.address_at(0u32, Scope::External);
         let mut rng = OsRng;
-        let (_, _, parent_note) = orchard::Note::dummy(&mut rng, None, NoteVersion::V3);
-        let note = orchard::Note::new(
+        let (_, _, parent_note) = voting_crypto_deps::dummy_note(&mut rng, None, NoteVersion::V3);
+        let note = voting_crypto_deps::new_note(
             address,
             NoteValue::from_raw(13_000_000),
-            Rho::from_nf_old(parent_note.nullifier(&fvk)),
+            voting_crypto_deps::rho_from_nullifier(parent_note.nullifier(&fvk)),
             NoteVersion::V3,
             &mut rng,
         );

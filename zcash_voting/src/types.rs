@@ -8,13 +8,13 @@ use pasta_curves::pallas;
 use serde::{Deserialize, Serialize};
 use subtle::CtOption;
 use thiserror::Error;
+use voting_crypto_deps::zip32::Scope;
 use zcash_client_backend::proto::service::TreeState;
 use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_protocol::consensus::{
     self, BlockHeight, Network as ZcashNetwork, NetworkType, NetworkUpgrade, Parameters,
 };
 use zeroize::Zeroizing;
-use zip32::Scope;
 
 use crate::governance::BUNDLE_NOTE_SLOTS;
 pub use crate::wire::VotingRoundParams;
@@ -33,6 +33,7 @@ pub const MIN_VOTE_OPTIONS: u32 = 2;
 pub const MAX_VOTE_OPTIONS: u32 = 8;
 
 pub(crate) const REGTEST_NU6_3_ACTIVATION_HEIGHT: u32 = 10;
+pub(crate) const REGTEST_NU7_ACTIVATION_HEIGHT: u32 = 11;
 
 /// Delegation setup field that write-once persistence refuses to overwrite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -362,8 +363,10 @@ impl Parameters for Network {
                 NetworkUpgrade::Nu6_3 => {
                     Some(BlockHeight::from_u32(REGTEST_NU6_3_ACTIVATION_HEIGHT))
                 }
+                // Regtest mirrors the Zebra/Zakura fixtures that activate NU7 at height 11.
+                NetworkUpgrade::Nu7 => Some(BlockHeight::from_u32(REGTEST_NU7_ACTIVATION_HEIGHT)),
                 // ZSA-only upgrade; voting has no activation height for it.
-                NetworkUpgrade::Nu7 | NetworkUpgrade::Zsa => None,
+                NetworkUpgrade::Zsa => None,
             },
         }
     }
@@ -668,11 +671,7 @@ impl NoteInfo {
             rho: note.rho().to_bytes().to_vec(),
             rseed: note.rseed().as_bytes().to_vec(),
             scope,
-            ufvk_str: ufvk
-                .encode(network)
-                .map_err(|error| VotingError::InvalidInput {
-                    message: format!("cannot encode unified viewing key: {error}"),
-                })?,
+            ufvk_str: crate::backend::encode_full_viewing_key(ufvk, network)?,
         })
     }
 }
@@ -1435,12 +1434,12 @@ mod tests {
 
     use super::*;
     use crate::governance::BALLOT_DIVISOR;
-    use orchard::note::{ExtractedNoteCommitment, NoteVersion, Rho};
+    use orchard::note::{ExtractedNoteCommitment, NoteVersion};
     use orchard::value::NoteValue;
     use voting_crypto_deps::rand::rngs::OsRng;
+    use voting_crypto_deps::zip32::{AccountId, Scope};
     use zcash_keys::keys::UnifiedSpendingKey;
     use zcash_protocol::consensus::TEST_NETWORK;
-    use zip32::{AccountId, Scope};
 
     fn placeholder_tree_state(snapshot_height: u64) -> TreeState {
         TreeState {
@@ -1590,7 +1589,10 @@ mod tests {
         assert_eq!(note_info.rho, note.rho().to_bytes().to_vec());
         assert_eq!(note_info.rseed, note.rseed().as_bytes().to_vec());
         assert_eq!(note_info.scope, 0);
-        assert_eq!(note_info.ufvk_str, ufvk.encode(&TEST_NETWORK));
+        assert_eq!(
+            note_info.ufvk_str,
+            crate::backend::encode_full_viewing_key(&ufvk, &TEST_NETWORK).unwrap()
+        );
     }
 
     #[test]
@@ -1620,11 +1622,11 @@ mod tests {
         version: NoteVersion,
         rng: &mut OsRng,
     ) -> orchard::Note {
-        let (_, _, parent_note) = orchard::Note::dummy(&mut *rng, None, NoteVersion::V2);
-        orchard::Note::new(
+        let (_, _, parent_note) = voting_crypto_deps::dummy_note(&mut *rng, None, NoteVersion::V2);
+        voting_crypto_deps::new_note(
             address,
             NoteValue::from_raw(12_500_000),
-            Rho::from_nf_old(parent_note.nullifier(fvk)),
+            voting_crypto_deps::rho_from_nullifier(parent_note.nullifier(fvk)),
             version,
             rng,
         )

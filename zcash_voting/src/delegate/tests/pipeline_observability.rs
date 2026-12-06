@@ -112,7 +112,7 @@ fn pipeline_cached_proof_reports_reused_at_both_boundaries() {
         // This test exercises reuse and never asks the cryptographic prover to run.
         crate::storage::queries::store_proof(
             &conn,
-            &prepared.round_id,
+            pipeline.round_id(),
             &db.wallet_id(),
             0,
             &[0xA1; 96],

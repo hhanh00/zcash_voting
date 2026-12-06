@@ -135,7 +135,7 @@ impl<W: super::WalletDbOpener> DelegationNoteSource for WalletNoteSource<W> {
         &self,
         snapshot_height: u64,
     ) -> Result<Vec<DelegationNote>, VotingError> {
-        use incrementalmerkletree_crypto::Position;
+        use voting_crypto_deps::incrementalmerkletree::Position;
         use zcash_protocol::consensus::BlockHeight;
 
         let wallet = self.wallet.open_for_read()?;
