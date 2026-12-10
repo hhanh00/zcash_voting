@@ -13,7 +13,7 @@ pub(crate) enum VotingShieldedProtocol {
 
 impl VotingShieldedProtocol {
     pub(crate) fn for_branch_id(branch_id: BranchId) -> Result<Self, VotingError> {
-        if matches!(branch_id, BranchId::Nu6_3 | BranchId::Nu7) {
+        if matches!(branch_id, BranchId::Nu6_3 | BranchId::Nu7 | BranchId::Nu8) {
             return Ok(Self::Ironwood);
         }
 

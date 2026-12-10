@@ -365,8 +365,8 @@ impl Parameters for Network {
                 }
                 // Regtest mirrors the Zebra/Zakura fixtures that activate NU7 at height 11.
                 NetworkUpgrade::Nu7 => Some(BlockHeight::from_u32(REGTEST_NU7_ACTIVATION_HEIGHT)),
-                // ZSA-only upgrade; voting has no activation height for it.
-                NetworkUpgrade::Zsa => None,
+                // Unscheduled and ZSA-only upgrades; voting has no activation height for them.
+                NetworkUpgrade::Nu8 | NetworkUpgrade::Zsa => None,
             },
         }
     }

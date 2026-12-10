@@ -4,7 +4,7 @@ use super::super::*;
 
 #[test]
 fn accepts_nu6_3_and_nu7_ironwood_branches() {
-    for branch_id in [BranchId::Nu6_3, BranchId::Nu7] {
+    for branch_id in [BranchId::Nu6_3, BranchId::Nu7, BranchId::Nu8] {
         let protocol = VotingShieldedProtocol::for_branch_id(branch_id).unwrap();
         assert_eq!(protocol, VotingShieldedProtocol::Ironwood);
         assert_eq!(protocol.bundle_version(), BundleVersion::ironwood_v3());
