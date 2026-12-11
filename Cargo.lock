@@ -201,6 +201,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake2"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
+dependencies = [
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "blake2b_simd"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -728,7 +737,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 [[package]]
 name = "equihash"
 version = "0.3.1"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -753,7 +762,7 @@ dependencies = [
 [[package]]
 name = "f4jumble"
 version = "0.1.2"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "blake2b_simd",
 ]
@@ -1798,7 +1807,7 @@ dependencies = [
 [[package]]
 name = "pczt"
 version = "0.10.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "blake2b_simd",
  "bls12_381",
@@ -3256,7 +3265,7 @@ dependencies = [
 [[package]]
 name = "voting-circuits"
 version = "0.15.0"
-source = "git+https://github.com/hhanh00/voting-circuits.git?rev=1793392f01ec92812005093f658ba9fbdf92cdf1#1793392f01ec92812005093f658ba9fbdf92cdf1"
+source = "git+https://github.com/hhanh00/voting-circuits.git?rev=c6b6ff15172ccb77ac79d54a7da1e424f21c8ddb#c6b6ff15172ccb77ac79d54a7da1e424f21c8ddb"
 dependencies = [
  "blake2b_simd",
  "itertools",
@@ -3267,7 +3276,7 @@ dependencies = [
 [[package]]
 name = "voting-crypto-deps"
 version = "0.5.0"
-source = "git+https://github.com/hhanh00/voting-circuits.git?rev=1793392f01ec92812005093f658ba9fbdf92cdf1#1793392f01ec92812005093f658ba9fbdf92cdf1"
+source = "git+https://github.com/hhanh00/voting-circuits.git?rev=c6b6ff15172ccb77ac79d54a7da1e424f21c8ddb#c6b6ff15172ccb77ac79d54a7da1e424f21c8ddb"
 dependencies = [
  "halo2_gadgets",
  "halo2_poseidon",
@@ -3813,7 +3822,7 @@ dependencies = [
 [[package]]
 name = "zcash_address"
 version = "0.15.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "bech32",
  "bs58",
@@ -3826,7 +3835,7 @@ dependencies = [
 [[package]]
 name = "zcash_client_backend"
 version = "0.25.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "base64",
  "bech32",
@@ -3873,7 +3882,7 @@ dependencies = [
 [[package]]
 name = "zcash_client_sqlite"
 version = "0.23.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "bitflags 2.13.1",
  "bs58",
@@ -3918,7 +3927,7 @@ dependencies = [
 [[package]]
 name = "zcash_encoding"
 version = "0.6.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "corez",
  "hex",
@@ -3928,7 +3937,7 @@ dependencies = [
 [[package]]
 name = "zcash_keys"
 version = "0.18.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "bech32",
  "bip32",
@@ -3970,7 +3979,7 @@ dependencies = [
 [[package]]
 name = "zcash_pool_migration"
 version = "0.2.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -3991,7 +4000,7 @@ dependencies = [
 [[package]]
 name = "zcash_primitives"
 version = "0.32.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -4018,7 +4027,7 @@ dependencies = [
 [[package]]
 name = "zcash_protocol"
 version = "0.12.0-pre.1"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "corez",
  "document-features",
@@ -4056,7 +4065,7 @@ dependencies = [
 [[package]]
 name = "zcash_transparent"
 version = "0.13.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "bip32",
  "corez",
@@ -4067,6 +4076,7 @@ dependencies = [
  "secp256k1 0.33.1",
  "sha2 0.10.9",
  "zcash_script",
+ "zpq-blake2-160",
 ]
 
 [[package]]
@@ -4246,7 +4256,7 @@ dependencies = [
 [[package]]
 name = "zip321"
 version = "0.10.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
 dependencies = [
  "base64",
  "nom",
@@ -4261,7 +4271,16 @@ version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
+[[package]]
+name = "zpq-blake2-160"
+version = "0.4.0-rc.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e6f956bcce15400f7347934868c3a1e9818408a19c442856a10b0e8ed6b18"
+dependencies = [
+ "blake2",
+]
+
 [[patch.unused]]
 name = "zcash_proofs"
 version = "0.32.0-pre.0"
-source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=feeba3d9fb3af6aa79679d024ea557c692ae351e#feeba3d9fb3af6aa79679d024ea557c692ae351e"
+source = "git+https://github.com/zcash-shielded-assets/librustzcash.git?rev=6864b9dd83977216cd0497e1dda35dafd04a75c6#6864b9dd83977216cd0497e1dda35dafd04a75c6"
