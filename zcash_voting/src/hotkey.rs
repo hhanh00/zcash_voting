@@ -88,7 +88,11 @@ pub(crate) fn spending_key_from_hotkey_seed(
         }
     })?;
 
-    Ok(usk.orchard().to_owned())
+    usk.orchard()
+        .cloned()
+        .ok_or_else(|| VotingError::Internal {
+            message: "derived UnifiedSpendingKey has no Orchard key".to_string(),
+        })
 }
 
 fn raw_orchard_address_from_seed(

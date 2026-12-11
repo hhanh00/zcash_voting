@@ -731,6 +731,7 @@ pub(crate) fn build_governance_pczt(
             transparent: None,
             sapling: None,
             orchard: orchard_bundle,
+            orchard_zsa: None,
             ironwood: ironwood_bundle,
             issuance_builder: None,
         };
@@ -746,10 +747,7 @@ pub(crate) fn build_governance_pczt(
         #[cfg(feature = "zakura")]
         let finalized = finalizer.finalize_io();
         #[cfg(feature = "lrz")]
-        // The ZSA librustzcash line also returns the sighash; only the PCZT is kept.
-        let finalized = finalizer
-            .finalize_io(voting_crypto_deps::rand::rngs::OsRng)
-            .map(|(pczt, _)| pczt);
+        let finalized = finalizer.finalize_io(voting_crypto_deps::rand::rngs::OsRng);
         let pczt = finalized.map_err(|e| VotingError::Internal {
             message: format!("IoFinalizer::finalize_io failed: {:?}", e),
         })?;
@@ -837,7 +835,11 @@ pub fn extract_pczt_sighash(pczt_bytes: &[u8]) -> Result<[u8; 32], VotingError> 
     let signer = pczt::roles::signer::Signer::new(pczt).map_err(|e| VotingError::Internal {
         message: format!("Failed to create Signer from PCZT: {:?}", e),
     })?;
-    Ok(signer.shielded_sighash())
+    signer
+        .shielded_sighash()
+        .map_err(|e| VotingError::Internal {
+            message: format!("Failed to compute the PCZT sighash: {:?}", e),
+        })
 }
 
 /// Locate the persisted governance action bound to `expected_rk`.

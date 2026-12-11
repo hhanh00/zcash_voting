@@ -27,11 +27,7 @@ lrz = [
     "pczt/io-finalizer",
     "pczt/signer",
     "pczt/zcp-builder",
-    # Same cfg split as zcash_client_sqlite below: pczt passes TransactionData
-    # the zip233 amount only under its own zip-233 feature.
-    "pczt/zip-233",
     "zcash_client_sqlite/orchard",
-    "zcash_client_sqlite/zip-233",
     "dep:lrz_zcash_protocol",
 ]
 zakura = [
@@ -100,14 +96,10 @@ lrz_zcash_protocol = { workspace = true, optional = true }
 # zkool supplies notes and witnesses itself, so this fork names the
 # librustzcash crates directly and drops the facade.
 zcash_client_backend = { version = "0.25", default-features = false }
-zcash_keys = { version = "0.17", default-features = false }
-zcash_primitives = { version = "0.31", default-features = false }
-orchard = { version = "0.16" }
+zcash_keys = { version = "0.18.0-pre.0", default-features = false }
+zcash_primitives = { version = "0.32.0-pre.0", default-features = false }
+orchard = { version = "0.17.0-pre.0" }
 pczt = { version = "0.10" }
-# Kept in the build rather than gated out. The ZSA branch's copy failed to
-# compile only because `zip-233` was off here while zcash_primitives had it on
-# (the cfg on TransactionData::from_parts's zip233_amount is evaluated in each
-# crate separately, so the arities disagreed). Enabling it above fixes that.
 zcash_client_sqlite = { version = "0.23", default-features = false }
 uuid = "1.23.1"
 

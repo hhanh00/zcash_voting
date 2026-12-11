@@ -3,7 +3,7 @@
 use super::super::*;
 
 #[test]
-fn accepts_nu6_3_and_nu7_ironwood_branches() {
+fn accepts_nu6_3_nu7_and_nu8_ironwood_branches() {
     for branch_id in [BranchId::Nu6_3, BranchId::Nu7, BranchId::Nu8] {
         let protocol = VotingShieldedProtocol::for_branch_id(branch_id).unwrap();
         assert_eq!(protocol, VotingShieldedProtocol::Ironwood);

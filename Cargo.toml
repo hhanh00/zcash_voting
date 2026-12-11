@@ -22,7 +22,7 @@ voting-crypto-deps = { version = "=0.5.0", default-features = false }
 # Zakura publishes protocol as `zakura-protocol` with lib name `zcash_protocol`.
 # Packages select one of these through the `zakura` / `lrz` features.
 zcash_protocol = { version = "=5.4.0", package = "zakura-protocol", default-features = false }
-lrz_zcash_protocol = { version = "0.11", package = "zcash_protocol" }
+lrz_zcash_protocol = { version = "0.12.0-pre.1", package = "zcash_protocol" }
 
 [profile.test.package.imt-tree]
 opt-level = 3
@@ -46,23 +46,23 @@ debug = false
 
 # Published ZSA/NU7 integration dependencies for standalone LRZ checks.
 [patch.crates-io]
-orchard = { git = "https://github.com/zcash-shielded-assets/orchard.git", rev = "60697dd60ecbc14c7d8953316cea479944e605b8" }
-sapling-crypto = { git = "https://github.com/zcash-shielded-assets/sapling-crypto.git", rev = "8f2e47e0d7a3db15507825f4c49a540779c6082e" }
+orchard = { path = "../orchard-nu8" }
+sapling-crypto = { path = "../sapling-crypto-nu8" }
 zcash_note_encryption = { git = "https://github.com/zcash-shielded-assets/zcash_note_encryption.git", rev = "54d2360c3b16561d7c00167dc0af7358251469c9" }
-pczt = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_client_backend = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_client_sqlite = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_address = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_encoding = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_keys = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_primitives = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_proofs = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_protocol = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zcash_transparent = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
-zip321 = { git = "https://github.com/zcash-shielded-assets/librustzcash.git", rev = "fb3b4de5c304d2f07b0d8bf96f87f0c8337c68d5" }
+pczt = { path = "../librustzcash-nu8/pczt" }
+zcash_client_backend = { path = "../librustzcash-nu8/zcash_client_backend" }
+zcash_client_sqlite = { path = "../librustzcash-nu8/zcash_client_sqlite" }
+zcash_address = { path = "../librustzcash-nu8/components/zcash_address" }
+zcash_encoding = { path = "../librustzcash-nu8/components/zcash_encoding" }
+zcash_keys = { path = "../librustzcash-nu8/zcash_keys" }
+zcash_primitives = { path = "../librustzcash-nu8/zcash_primitives" }
+zcash_proofs = { path = "../librustzcash-nu8/zcash_proofs" }
+zcash_protocol = { path = "../librustzcash-nu8/components/zcash_protocol" }
+zcash_transparent = { path = "../librustzcash-nu8/zcash_transparent" }
+zip321 = { path = "../librustzcash-nu8/components/zip321" }
 zcash_spec = { git = "https://github.com/zcash-shielded-assets/zcash_spec", rev = "d5e84264d2ad0646b587a837f4e2424ca64d3a05" }
 halo2_gadgets = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
 halo2_proofs = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
 halo2_poseidon = { git = "https://github.com/zcash-shielded-assets/halo2.git", rev = "0e3f1ea9dcba44fa4cd213b3f06b2aee3fc6e90e" }
-voting-circuits = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "ebb6747aaebae9baf5aff363f96a7739fa2ba24b" }
-voting-crypto-deps = { git = "https://github.com/hhanh00/voting-circuits.git", rev = "ebb6747aaebae9baf5aff363f96a7739fa2ba24b" }
+voting-circuits = { path = "../voting-circuits-nu8" }
+voting-crypto-deps = { path = "../voting-circuits-nu8/voting-crypto-deps" }
